@@ -13,7 +13,12 @@
 //        p or return    play / stop   - +    tempo ±5     < >  tempo ±1
 //        [ ]  sound of this track      , .    gain of this track
 //        m  mute track   c  clear track   C  clear all   r  random pattern
-//        1-4  presets    q  quit
+//        1-4  presets    tab  the sound lab   q  quit
+//
+// The sound lab (tab): six Model:Cycles-style machines (kick, snare, metal, perc, tone, chord), each with
+// the knobs pitch, decay, color, shape, sweep, contour and punch. r rolls a random patch, the arrows turn
+// the knobs, space plays it, a loops it on the beat, s saves it into a track. Patches persist in
+// ~/Library/Application Support/haptic-drums/patches.json.
 
 import Foundation
 import Darwin
@@ -180,6 +185,15 @@ struct State {
     var presetName = ""
     var version = 0
     var quit = false
+    // The sound lab.
+    var lab = false, labFresh = true
+    var labPatch = Patch()
+    var labKnob = 0
+    var labLoop = false
+    var labTrigger = 0
+    var labSavePending = false
+    var custom: [[Patch]] = Array(repeating: [], count: Voice.allCases.count)   // saved patches, per track
+    var flash = ""
 }
 let lock = NSLock()
 var state = State()
@@ -322,45 +336,187 @@ let tomSounds = [
 ]
 let sounds: [[Sound]] = [kickSounds, snareSounds, hatSounds, openHatSounds, clapSounds, tomSounds]
 
-struct Hit { let voice: Voice; let sound: Int; let gain: Double; let t: Double; let vel: Double }
+// MARK: - The sound lab: Model:Cycles-style machines
+// Six machines, each with the same knobs: pitch, decay, color, shape, sweep, contour, punch (0…1).
+// A patch is one setting of those. The lab rolls random ones; you turn the knobs and save into a track.
+
+enum Machine: Int, CaseIterable, Codable {
+    case kick, snare, metal, perc, tone, chord
+    var name: String {
+        switch self {
+        case .kick: return "kick"; case .snare: return "snare"; case .metal: return "metal"
+        case .perc: return "perc"; case .tone: return "tone"; case .chord: return "chord"
+        }
+    }
+    /// What the pitch knob spans, in Hz (the motor is loud from 100 Hz to 4 kHz).
+    var range: (lo: Double, hi: Double) {
+        switch self {
+        case .kick: return (100, 320); case .snare: return (120, 520); case .metal: return (600, 3800)
+        case .perc: return (120, 900); case .tone: return (100, 2000); case .chord: return (100, 1000)
+        }
+    }
+    /// The machine that suits a sequencer track, for opening the lab from it.
+    static func fitting(_ v: Voice) -> Machine {
+        switch v {
+        case .kick: return .kick; case .snare, .clap: return .snare; case .hat, .openHat: return .metal; case .tom: return .perc
+        }
+    }
+}
+let knobNames = ["pitch", "decay", "color", "shape", "sweep", "contour", "punch"]
+func clampHz(_ x: Double) -> Double { min(4000, max(100, x)) }
+
+struct Patch: Codable {
+    var machine = Machine.kick
+    var name = "init kick"
+    var k: [Double] = [0.4, 0.4, 0.3, 0.3, 0.6, 0.3, 0.3]    // the knobs, in knobNames order
+    var pitch: Double { k[0] }
+    var decay: Double { k[1] }
+    var color: Double { k[2] }
+    var shape: Double { k[3] }
+    var sweep: Double { k[4] }
+    var contour: Double { k[5] }
+    var punch: Double { k[6] }
+    var baseHz: Double { let r = machine.range; return r.lo * pow(r.hi / r.lo, pitch) }
+    var ring: Double { 0.03 + decay * decay * 0.8 }
+    var sweepTau: Double { 0.004 + contour * contour * 0.15 }
+
+    /// The tones at `age` seconds into a hit of velocity `v`.
+    func render(_ age: Double, _ v: Double) -> Tones {
+        let tau: Double = ring / 4
+        let env: Double = v * exp(-age / tau)
+        let slow: Double = v * exp(-age / (ring / 3))
+        let sw: Double = exp(-age / sweepTau)
+        let click: Double = punch * 1.2 * v * exp(-age / 0.004)
+        var out: Tones = []
+        switch machine {
+        case .kick:
+            // Color: an upper partial; shape: the second harmonic in the body.
+            let hz: Double = clampHz(baseHz * (1 + sweep * 7 * sw))
+            out.append((hz, 1.3 * env))
+            if color > 0.02 { out.append((clampHz(hz * (2 + color * 2)), color * 0.5 * v * exp(-age / (tau * 0.5)))) }
+            if shape > 0.02 { out.append((clampHz(hz * 2), shape * 0.4 * env)) }
+        case .snare:
+            // Color: body against noise; shape: where the noise sits and how wide it is.
+            let body: Double = clampHz(baseHz * (1 + sweep * 2 * sw))
+            out.append((body, (1 - color) * 0.9 * env))
+            let center: Double = 1200 + shape * 2400
+            let width: Double = 400 + shape * 1200
+            let lo: Double = clampHz(center - width / 2)
+            let hi: Double = clampHz(center + width / 2)
+            out.append((rnd(lo...hi), color * 0.55 * env))
+            out.append((rnd(lo...hi), color * 0.45 * env))
+        case .metal:
+            // Three inharmonic partials; color spreads them, shape makes them shimmer.
+            let root: Double = baseHz * (1 + sweep * 1.5 * sw)
+            let ratios: [Double] = [1, 1.41 + color * 0.9, 1.93 + color * 1.5]
+            let amps: [Double] = [0.5, 0.3, 0.2]
+            for i in 0..<3 {
+                let jitter: Double = 1 + (Double.random(in: 0..<1) - 0.5) * shape * 0.3
+                out.append((clampHz(root * ratios[i] * jitter), amps[i] * env))
+            }
+        case .perc:
+            // A tuned drum: root and one partial (color its interval, shape its weight).
+            let root: Double = clampHz(baseHz * (1 + sweep * 3 * sw))
+            out.append((root, 0.7 * env))
+            out.append((clampHz(root * (1.5 + color * 2)), (0.3 + shape * 0.4) * env))
+        case .tone:
+            // A note with one harmonic on top (color which one, shape how loud).
+            let root: Double = clampHz(baseHz * (1 + sweep * sw))
+            let harmonic: Double = Double(1 + Int(color * 5.99))
+            out.append((root, 0.8 * slow))
+            if shape > 0.02 { out.append((clampHz(root * harmonic), shape * 0.6 * slow)) }
+        case .chord:
+            // Color picks the chord, shape past half spreads the top note up an octave.
+            let voicings: [[Double]] = [[1, 1.26, 1.5], [1, 1.19, 1.5], [1, 1.26, 1.5, 1.89], [1, 1.19, 1.5, 1.78], [1, 1.5, 2]]
+            var notes: [Double] = voicings[min(4, Int(color * 4.99))]
+            if shape > 0.5 { notes[notes.count - 1] *= 2 }
+            let root: Double = baseHz * (1 + sweep * 0.5 * sw)
+            let amp: Double = 0.9 * slow / Double(notes.count)
+            for n in notes { out.append((clampHz(root * n), amp)) }
+        }
+        if click > 0.01 { out.append((2600, click)) }
+        return out
+    }
+}
+let adjectives = ["dusty", "glass", "rubber", "velvet", "neon", "tin", "paper", "deep", "hollow", "wet", "dry", "sour",
+                  "warm", "cold", "broken", "soft", "bright", "fat", "thin", "rusty", "plastic", "wooden", "steel", "foggy"]
+func randomPatch(_ m: Machine) -> Patch {
+    var p = Patch()
+    p.machine = m
+    p.name = "\(adjectives.randomElement()!) \(m.name)"
+    let sweepRoll: Double = m == .kick ? rnd(0.3...1) : rnd(0...0.6)
+    p.k = [rnd(0...1), rnd(0.1...0.8), rnd(0...1), rnd(0...1), sweepRoll, rnd(0...1), rnd(0...1)]
+    return p
+}
+func sound(of p: Patch) -> Sound { Sound(name: p.name, ring: p.ring, tones: { age, v in p.render(age, v) }) }
+/// A track's sounds: the built-in ones, then the patches saved into it.
+func soundCount(_ s: State, _ v: Int) -> Int { sounds[v].count + s.custom[v].count }
+func soundFor(_ s: State, _ v: Int, _ i: Int) -> Sound {
+    if i < sounds[v].count { return sounds[v][i] }
+    return sound(of: s.custom[v][min(i - sounds[v].count, s.custom[v].count - 1)])
+}
+
+/// Saved patches: ~/Library/Application Support/haptic-drums/patches.json, one list per track.
+let patchFile: URL = {
+    let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("haptic-drums")
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    return dir.appendingPathComponent("patches.json")
+}()
+func loadPatches() -> [[Patch]] {
+    guard let data = try? Data(contentsOf: patchFile), let p = try? JSONDecoder().decode([[Patch]].self, from: data),
+          p.count == Voice.allCases.count else { return Array(repeating: [], count: Voice.allCases.count) }
+    return p
+}
+func savePatches(_ p: [[Patch]]) {
+    let enc = JSONEncoder()
+    enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+    if let data = try? enc.encode(p) { try? data.write(to: patchFile) }
+}
+
+// MARK: - The audio loop
+
+struct Hit { let sound: Sound; let gain: Double; let t: Double; let vel: Double; let lab: Bool }
 func tones(_ h: Hit, age: Double) -> Tones {
-    let snd = sounds[h.voice.rawValue][h.sound]
-    guard age < snd.ring else { return [] }
-    return snd.tones(age, h.vel).map { ($0.hz, $0.amp * h.gain) }
+    guard age < h.sound.ring else { return [] }
+    return h.sound.tones(age, h.vel).map { ($0.hz, $0.amp * h.gain) }
 }
 
 func audioLoop() {
     var ringing: [Hit] = []
-    var start = mach_absolute_time()
-    var t = 0.0, step = 0, nextStepAt = 0.0
+    let start = mach_absolute_time()
+    var t = 0.0, step = 0, nextStepAt = 0.0, labNextAt = 0.0, lastTrigger = 0
     var wasPlaying = false
     while !with({ $0.quit }) && !sigQuit {
-        let (playing, bpm) = with { ($0.playing, $0.bpm) }
-        if !playing {
-            if wasPlaying { wasPlaying = false; ringing.removeAll(); with { $0.currentStep = -1; $0.version += 1 } }
-            usleep(5000)
-            continue
-        }
-        if !wasPlaying { wasPlaying = true; start = mach_absolute_time(); t = 0; step = 0; nextStepAt = 0 }
-        if t >= nextStepAt - 0.0005 {
+        let (playing, bpm, inLab, labLoop, labTrigger, labPatch) = with { ($0.playing, $0.bpm, $0.lab, $0.labLoop, $0.labTrigger, $0.labPatch) }
+        if playing && !wasPlaying { step = 0; nextStepAt = t }
+        if !playing && wasPlaying { ringing.removeAll { !$0.lab }; with { $0.currentStep = -1; $0.version += 1 } }
+        wasPlaying = playing
+        let labHit = Hit(sound: sound(of: labPatch), gain: 1, t: t, vel: 1, lab: true)
+        if playing && t >= nextStepAt - 0.0005 {
             let hits = with { s -> [Hit] in
                 s.currentStep = step; s.version += 1
                 return Voice.allCases.compactMap { v in
                     let tr = s.tracks[v.rawValue], vel = tr.steps[step]
                     guard vel > 0, !tr.muted, tr.gain > 0 else { return nil }
-                    return Hit(voice: v, sound: tr.sound, gain: tr.gain, t: t, vel: vel == 2 ? 1 : 0.6)
+                    return Hit(sound: soundFor(s, v.rawValue, tr.sound), gain: tr.gain, t: t, vel: vel == 2 ? 1 : 0.6, lab: false)
                 }
             }
             ringing += hits
+            if inLab && labLoop && step % 4 == 0 { ringing.append(labHit) }   // the lab loop rides the beat
             step = (step + 1) % steps
             nextStepAt += 15 / bpm          // one sixteenth
         }
-        ringing.removeAll { t - $0.t > 0.5 }
+        if labTrigger != lastTrigger { lastTrigger = labTrigger; ringing.append(labHit) }
+        if inLab && labLoop && !playing {
+            if t >= labNextAt { ringing.append(labHit); labNextAt = t + 60 / bpm }
+        } else {
+            labNextAt = t
+        }
+        ringing.removeAll { t - $0.t > $0.sound.ring }
         var mix: Tones = []
         for h in ringing { mix += tones(h, age: t - h.t) }
         var frame = 0.004                   // retrigger every 4 ms, or sooner to land the next step on time
-        let dt = nextStepAt - t
-        if dt > 0.0035, dt < frame { frame = dt }
+        if playing { let dt = nextStepAt - t; if dt > 0.0035, dt < frame { frame = dt } }
         mix.sort { $0.amp > $1.amp }
         let use = Array(mix.prefix(6))
         let total = use.reduce(0) { $0 + $1.amp }
@@ -378,7 +534,7 @@ func render(_ s: State) -> String {
     o += "  \(bold)HAPTIC DRUMS\(off)   \(Int(s.bpm.rounded())) bpm   \(s.playing ? "▶ playing" : "■ stopped")   \(dim)\(s.presetName)\(off)\n\n"
     o += "               "
     for i in 0..<steps { o += (i % 4 == 0 && i > 0 ? " " : "") + String(format: "%3d", i + 1) }
-    o += "    \(dim)sound    gain\(off)\n"
+    o += "    \(dim)sound          gain\(off)\n"
     for v in Voice.allCases {
         let tr = s.tracks[v.rawValue]
         var name = v.name
@@ -395,8 +551,8 @@ func render(_ s: State) -> String {
             else if vel == 2 { cell = bold + cell + off }
             o += cell
         }
-        var sname = sounds[v.rawValue][tr.sound].name
-        while sname.count < 8 { sname += " " }
+        var sname = String(soundFor(s, v.rawValue, tr.sound).name.prefix(14))
+        while sname.count < 14 { sname += " " }
         let bars = Int((tr.gain * 10).rounded())
         let gainBar = String(repeating: "▮", count: bars) + String(repeating: "▯", count: max(0, 15 - bars))
         let selected = v.rawValue == s.cursorTrack
@@ -404,9 +560,96 @@ func render(_ s: State) -> String {
         o += tr.muted ? "  \(dim)muted\(off)\n" : "\n"
     }
     o += "\n  \(dim)arrows move · space toggles (· ● ◆) · p play/stop · - + tempo ±5 · < > tempo ±1 (\(Int(minBPM))-\(Int(maxBPM)))\n"
-    o += "  [ ] sound · , . gain · m mute · c clear track · C clear all · r random · 1-4 presets · q quit\n\n"
+    o += "  [ ] sound · , . gain · m mute · c clear track · C clear all · r random · 1-4 presets · tab sound lab · q quit\n\n"
     o += "  mute your Mac: every sound comes from the trackpad.\(off)\n"
     return o
+}
+
+func renderLab(_ s: State) -> String {
+    let dim = "\u{1B}[2m", bold = "\u{1B}[1m", inv = "\u{1B}[7m", off = "\u{1B}[0m"
+    let p = s.labPatch
+    var o = "\u{1B}[H\u{1B}[2J\n"
+    let seqNote = s.playing ? "   \(dim)sequencer playing underneath\(off)" : ""
+    o += "  \(bold)HAPTIC DRUMS · SOUND LAB\(off)   \(Int(s.bpm.rounded())) bpm   \(s.labLoop ? "↻ looping on the beat" : "one-shot")\(seqNote)\n\n"
+    o += "  machine   "
+    for m in Machine.allCases { o += (m == p.machine ? inv + " \(m.name) " + off : " \(m.name) ") + " " }
+    o += "  \(dim)1-6\(off)\n"
+    o += "  patch     \(bold)\(p.name)\(off)\n\n"
+    for (i, name) in knobNames.enumerated() {
+        let v = p.k[i]
+        let bars = Int((v * 20).rounded())
+        let bar = String(repeating: "▮", count: bars) + String(repeating: "▯", count: 20 - bars)
+        var readout = ""
+        switch i {
+        case 0: readout = "\(Int(p.baseHz.rounded())) Hz"
+        case 1: readout = "\(Int((p.ring * 1000).rounded())) ms"
+        case 5: readout = "\(Int((p.sweepTau * 1000).rounded())) ms sweep"
+        default: readout = ""
+        }
+        var n = name
+        while n.count < 8 { n += " " }
+        let sel = i == s.labKnob
+        o += "  \(sel ? bold + "> " : "  ")\(n) \(bar) \(String(format: "%.2f", v))  \(dim)\(readout)\(off)\n"
+    }
+    o += "\n"
+    if s.labSavePending { o += "  \(inv) save into which track? 1-6 (esc cancels) \(off)\n" }
+    else if !s.flash.isEmpty { o += "  \(s.flash)\n" }
+    else { o += "\n" }
+    o += "\n  \(dim)space play · a loop on the beat · r random patch · R random machine too · 1-6 machine\n"
+    o += "  ↑↓ knob · ←→ turn ±0.05 · < > ±0.01 · - + tempo · s save into a track · tab back to the sequencer · q quit\n\n"
+    o += "  color: harmonics / noise / chord · shape: body / noise band / spread · sweep: pitch sweep amount\n"
+    o += "  contour: sweep time · punch: a click on top. Mute your Mac.\(off)\n"
+    return o
+}
+
+func labKey(_ key: String, _ s: inout State) {
+    let n = knobNames.count
+    switch key {
+    case "esc": s.lab = false
+    case " ", "\r", "\n": s.labTrigger += 1
+    case "a": s.labLoop.toggle()
+    case "r": s.labPatch = randomPatch(s.labPatch.machine)
+    case "R": s.labPatch = randomPatch(Machine.allCases.randomElement()!)
+    case "1", "2", "3", "4", "5", "6":
+        if let i = Int(key), let m = Machine(rawValue: i - 1) {
+            s.labPatch.machine = m
+            s.labPatch.name = "\(s.labPatch.name.split(separator: " ").first.map(String.init) ?? "new") \(m.name)"
+        }
+    case "up", "k": s.labKnob = (s.labKnob + n - 1) % n
+    case "down", "j": s.labKnob = (s.labKnob + 1) % n
+    case "left", "h": s.labPatch.k[s.labKnob] = max(0, s.labPatch.k[s.labKnob] - 0.05); if !s.labLoop { s.labTrigger += 1 }
+    case "right", "l": s.labPatch.k[s.labKnob] = min(1, s.labPatch.k[s.labKnob] + 0.05); if !s.labLoop { s.labTrigger += 1 }
+    case "<", ",": s.labPatch.k[s.labKnob] = max(0, s.labPatch.k[s.labKnob] - 0.01); if !s.labLoop { s.labTrigger += 1 }
+    case ">", ".": s.labPatch.k[s.labKnob] = min(1, s.labPatch.k[s.labKnob] + 0.01); if !s.labLoop { s.labTrigger += 1 }
+    case "s": s.labSavePending = true
+    default: break
+    }
+}
+
+func seqKey(_ key: String, _ s: inout State) {
+    let n = Voice.allCases.count
+    switch key {
+    case "esc": s.quit = true
+    case "up", "k": s.cursorTrack = (s.cursorTrack + n - 1) % n
+    case "down", "j": s.cursorTrack = (s.cursorTrack + 1) % n
+    case "left", "h": s.cursorStep = (s.cursorStep + steps - 1) % steps
+    case "right", "l": s.cursorStep = (s.cursorStep + 1) % steps
+    case " ": s.tracks[s.cursorTrack].steps[s.cursorStep] = (s.tracks[s.cursorTrack].steps[s.cursorStep] + 1) % 3
+    case "p", "\r", "\n": s.playing.toggle()
+    case "<": s.bpm = max(minBPM, s.bpm - 1)
+    case ">": s.bpm = min(maxBPM, s.bpm + 1)
+    case "[": let c = soundCount(s, s.cursorTrack); s.tracks[s.cursorTrack].sound = (s.tracks[s.cursorTrack].sound + c - 1) % c
+    case "]": let c = soundCount(s, s.cursorTrack); s.tracks[s.cursorTrack].sound = (s.tracks[s.cursorTrack].sound + 1) % c
+    case ",": s.tracks[s.cursorTrack].gain = max(0, (s.tracks[s.cursorTrack].gain * 10 - 1).rounded() / 10)
+    case ".": s.tracks[s.cursorTrack].gain = min(1.5, (s.tracks[s.cursorTrack].gain * 10 + 1).rounded() / 10)
+    case "m": s.tracks[s.cursorTrack].muted.toggle()
+    case "c": s.tracks[s.cursorTrack].steps = [Int](repeating: 0, count: steps)
+    case "C": for i in 0..<n { s.tracks[i].steps = [Int](repeating: 0, count: steps) }; s.presetName = ""
+    case "r": randomize(&s)
+    case "1", "2", "3", "4", "5", "6", "7", "8", "9":
+        if let i = Int(key), i <= presets.count { load(presets[i - 1], into: &s) }
+    default: break
+    }
 }
 
 // MARK: - Main
@@ -439,7 +682,13 @@ while !args.isEmpty {
 
           keys: arrows/hjkl move · space toggles a step (off → hit → accent) · p play/stop
                 - + tempo ±5 · < > tempo ±1 · [ ] sound of the track · , . gain of the track
-                m mute track · c clear track · C clear all · r random pattern · 1-\(presets.count) presets · q quit
+                m mute track · c clear track · C clear all · r random pattern · 1-\(presets.count) presets
+                tab opens the sound lab · q quit
+
+          sound lab: six Model:Cycles-style machines (kick, snare, metal, perc, tone, chord) with the knobs
+                pitch, decay, color, shape, sweep, contour, punch. r random patch · R random machine too
+                1-6 machine · arrows pick and turn a knob · space play · a loop on the beat · s save into a track
+                saved patches: \(patchFile.path)
 
           sounds: \(Voice.allCases.map { v in v.name + ": " + sounds[v.rawValue].map { $0.name }.joined(separator: "/") }.joined(separator: " · "))
         """)
@@ -453,6 +702,7 @@ with { s in
     load(presets[presetArg], into: &s)
     if let bpmArg { s.bpm = bpmArg }
     s.playing = !startStopped
+    s.custom = loadPatches()
 }
 signal(SIGINT) { _ in sigQuit = true }
 signal(SIGTERM) { _ in sigQuit = true }
@@ -465,7 +715,7 @@ let screen = Thread {
     var last = -1
     while !with({ $0.quit }) && !sigQuit {
         let s = with { $0 }
-        if s.version != last { last = s.version; out(render(s)) }
+        if s.version != last { last = s.version; out(s.lab ? renderLab(s) : render(s)) }
         usleep(16_000)
     }
 }
@@ -474,30 +724,27 @@ screen.start()
 while !with({ $0.quit }) && !sigQuit {
     guard waitForInput(ms: 50), let key = readKey() else { continue }
     with { s in
-        let n = Voice.allCases.count
+        s.flash = ""
+        if s.labSavePending {
+            s.labSavePending = false
+            if let i = Int(key), i >= 1, i <= Voice.allCases.count {
+                s.custom[i - 1].append(s.labPatch)
+                s.tracks[i - 1].sound = soundCount(s, i - 1) - 1
+                savePatches(s.custom)
+                s.flash = "saved \"\(s.labPatch.name)\" into track \(i) (\(Voice.allCases[i - 1].name)); it is that track's sound now."
+            }
+            s.version += 1
+            return
+        }
         switch key {
-        case "q", "esc": s.quit = true
-        case "up", "k": s.cursorTrack = (s.cursorTrack + n - 1) % n
-        case "down", "j", "\t": s.cursorTrack = (s.cursorTrack + 1) % n
-        case "left", "h": s.cursorStep = (s.cursorStep + steps - 1) % steps
-        case "right", "l": s.cursorStep = (s.cursorStep + 1) % steps
-        case " ": s.tracks[s.cursorTrack].steps[s.cursorStep] = (s.tracks[s.cursorTrack].steps[s.cursorStep] + 1) % 3
-        case "p", "\r", "\n": s.playing.toggle()
+        case "q": s.quit = true
         case "-", "_": s.bpm = max(minBPM, s.bpm - 5)
         case "+", "=": s.bpm = min(maxBPM, s.bpm + 5)
-        case "<": s.bpm = max(minBPM, s.bpm - 1)
-        case ">": s.bpm = min(maxBPM, s.bpm + 1)
-        case "[": let n = sounds[s.cursorTrack].count; s.tracks[s.cursorTrack].sound = (s.tracks[s.cursorTrack].sound + n - 1) % n
-        case "]": let n = sounds[s.cursorTrack].count; s.tracks[s.cursorTrack].sound = (s.tracks[s.cursorTrack].sound + 1) % n
-        case ",": s.tracks[s.cursorTrack].gain = max(0, (s.tracks[s.cursorTrack].gain * 10 - 1).rounded() / 10)
-        case ".": s.tracks[s.cursorTrack].gain = min(1.5, (s.tracks[s.cursorTrack].gain * 10 + 1).rounded() / 10)
-        case "m": s.tracks[s.cursorTrack].muted.toggle()
-        case "c": s.tracks[s.cursorTrack].steps = [Int](repeating: 0, count: steps)
-        case "C": for i in 0..<n { s.tracks[i].steps = [Int](repeating: 0, count: steps) }; s.presetName = ""
-        case "r": randomize(&s)
-        case "1", "2", "3", "4", "5", "6", "7", "8", "9":
-            if let i = Int(key), i <= presets.count { load(presets[i - 1], into: &s) }
-        default: return
+        case "\t":
+            s.lab.toggle()
+            if s.lab && s.labFresh { s.labFresh = false; s.labPatch = randomPatch(Machine.fitting(Voice.allCases[s.cursorTrack])) }
+        default:
+            if s.lab { labKey(key, &s) } else { seqKey(key, &s) }
         }
         s.version += 1
     }

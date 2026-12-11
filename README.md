@@ -61,6 +61,7 @@ The column being played is highlighted; the cursor is the cell in brackets.
 | **C** | clear everything |
 | **r** | a random pattern |
 | **1** – **4** | presets: house, hip hop, drum & bass, techno |
+| **tab** | the sound lab |
 | **q** | quit |
 
 ## The sounds
@@ -80,7 +81,55 @@ The motor is loud from about 100 Hz to 4 kHz, so every sound lives in that band:
 rather than a sub, and "noise" is a pair of random tones re-rolled every few milliseconds.
 
 Each sound is a few lines in `drums.swift`: a closure from the hit's age and velocity to a list of tones,
-plus how long the hit rings. Adding a fourth sound to a voice is one more entry in its table.
+plus how long the hit rings. Adding a fourth sound to a voice is one more entry in its table. Or make your
+own in the lab.
+
+## The sound lab
+
+Press **tab** for a sound-design sandbox in the spirit of Elektron's Model:Cycles: six machines, one set
+of knobs, and a dice.
+
+```text
+  HAPTIC DRUMS · SOUND LAB   124 bpm   ↻ looping on the beat   sequencer playing underneath
+
+  machine    kick   snare   metal   perc   tone   chord    1-6
+  patch     velvet metal
+
+  > pitch    ▮▮▮▮▮▮▮▮▮▮▮▮▯▯▯▯▯▯▯▯ 0.61  1842 Hz
+    decay    ▮▮▮▮▮▮▯▯▯▯▯▯▯▯▯▯▯▯▯▯ 0.31  107 ms
+    color    ▮▮▮▮▮▮▮▮▮▮▮▮▮▮▮▮▯▯▯▯ 0.80
+    shape    ▮▮▮▮▮▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯ 0.25
+    sweep    ▮▮▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯ 0.10
+    contour  ▮▮▮▮▮▮▮▮▮▮▯▯▯▯▯▯▯▯▯▯ 0.50  42 ms sweep
+    punch    ▮▮▮▮▮▮▮▮▮▮▮▮▮▮▯▯▯▯▯▯ 0.70
+```
+
+| Machine | What it is |
+|---------|------------|
+| kick | a pitch-swept thump; color adds an upper partial, shape a second harmonic |
+| snare | a body tone against noise; color balances them, shape moves and widens the noise band |
+| metal | three inharmonic partials; color spreads them apart, shape makes them shimmer |
+| perc | a tuned drum: root plus one partial, color its interval, shape its weight |
+| tone | a note with one harmonic on top: color picks which, shape how loud |
+| chord | three or four notes; color picks the chord, shape past half spreads the top note up an octave |
+
+Every machine shares **pitch**, **decay**, **sweep** (pitch sweep amount), **contour** (sweep time) and
+**punch** (a click on top).
+
+| Keys | What they do |
+|------|--------------|
+| **r** | a random patch on this machine |
+| **R** | a random patch on a random machine |
+| **1** – **6** | pick the machine |
+| **↑ ↓** | pick a knob |
+| **← →** | turn it by 0.05 (**<** **>** by 0.01); each turn plays the sound |
+| **space** | play it |
+| **a** | loop it on the beat, with the sequencer still playing underneath if it is |
+| **s** then **1** – **6** | save the patch into that track, where it becomes the track's current sound |
+| **tab** or esc | back to the sequencer |
+
+Saved patches persist in `~/Library/Application Support/haptic-drums/patches.json`, one list per track, and
+show up after the built-in sounds when you cycle with `[` and `]`. Edit or delete them there.
 
 ## How it works
 
