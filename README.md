@@ -1,16 +1,16 @@
-# trackpad-drums
+# haptic-drums
 
 **A drum machine that plays through your MacBook's trackpad.**
 
 There is no speaker in a MacBook trackpad, only a small haptic motor that taps the glass to fake a click.
-Driven fast enough, that motor makes sound. trackpad-drums turns it into a six-track, sixteen-step drum
+Driven fast enough, that motor makes sound. haptic-drums turns it into a six-track, sixteen-step drum
 machine you program live in the terminal: kick, snare, closed hat, open hat, clap and tom, each with a
 choice of sounds and its own gain.
 
 Mute your Mac. Every sound comes from the trackpad.
 
 ```text
-  TRACKPAD DRUMS   124 bpm   ▶ playing   house
+  HAPTIC DRUMS   124 bpm   ▶ playing   house
 
                  1  2  3  4   5  6  7  8   9 10 11 12  13 14 15 16    sound    gain
   1 kick       [◆] ·  ·  ·   ◆  ·  ·  ·   ◆  ·  ·  ·   ◆  ·  ·  ·     punch    ▮▮▮▮▮▮▮▮▮▮▯▯▯▯▯ 100%
@@ -27,19 +27,19 @@ Needs a Mac with a Force Touch trackpad (MacBooks from 2015 on, or a Magic Track
 macOS 12 or later, and the Command Line Tools (`xcode-select --install`).
 
 ```sh
-git clone https://github.com/Maxhodges/trackpad-drums
-cd trackpad-drums
+git clone https://github.com/Maxhodges/haptic-drums
+cd haptic-drums
 ./build.sh
-./trackpad-drums
+./haptic-drums
 ```
 
 It starts playing the first preset straight away. Press **q** to stop.
 
 ```text
-./trackpad-drums --preset 3 --bpm 150     start on another preset, at another tempo
-./trackpad-drums --stopped                load but don't play until you press p
-./trackpad-drums --external               play through a Magic Trackpad instead of the built-in one
-./trackpad-drums --help
+./haptic-drums --preset 3 --bpm 150     start on another preset, at another tempo
+./haptic-drums --stopped                load but don't play until you press p
+./haptic-drums --external               play through a Magic Trackpad instead of the built-in one
+./haptic-drums --help
 ```
 
 ## Play it

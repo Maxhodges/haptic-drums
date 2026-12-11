@@ -1,12 +1,12 @@
-// trackpad-drums · a six-track step sequencer played on a MacBook's Force Touch trackpad.
+// haptic-drums · a six-track step sequencer played on a MacBook's Force Touch trackpad.
 //
 // Built on the same mechanism as nospeaker (github.com/os6/nospeaker): the trackpad's haptic motor is
 // driven directly through MultitouchSupport, a private macOS framework, fast enough to make sound.
 // Mute your Mac: everything you hear comes from the trackpad. The motor is never driven past its
 // normal maximum.
 //
-//   trackpad-drums                    start playing preset 1
-//   trackpad-drums --preset 3 --bpm 170
+//   haptic-drums                    start playing preset 1
+//   haptic-drums --preset 3 --bpm 170
 //   options: --bpm <80-150>  --preset <1-4>  --stopped  --external (a Magic Trackpad)  --help
 //
 // Keys:  arrows / hjkl  move          space  toggle step: off → hit → accent
@@ -49,7 +49,7 @@ var motorPointer: UnsafeMutableRawPointer?
 
 func fail(_ message: String) -> Never {
     restoreTerminal()
-    FileHandle.standardError.write("\n  trackpad-drums: \(message)\n\n".data(using: .utf8)!)
+    FileHandle.standardError.write("\n  haptic-drums: \(message)\n\n".data(using: .utf8)!)
     exit(1)
 }
 
@@ -375,7 +375,7 @@ func audioLoop() {
 func render(_ s: State) -> String {
     let dim = "\u{1B}[2m", bold = "\u{1B}[1m", inv = "\u{1B}[7m", off = "\u{1B}[0m"
     var o = "\u{1B}[H\u{1B}[2J\n"
-    o += "  \(bold)TRACKPAD DRUMS\(off)   \(Int(s.bpm.rounded())) bpm   \(s.playing ? "▶ playing" : "■ stopped")   \(dim)\(s.presetName)\(off)\n\n"
+    o += "  \(bold)HAPTIC DRUMS\(off)   \(Int(s.bpm.rounded())) bpm   \(s.playing ? "▶ playing" : "■ stopped")   \(dim)\(s.presetName)\(off)\n\n"
     o += "               "
     for i in 0..<steps { o += (i % 4 == 0 && i > 0 ? " " : "") + String(format: "%3d", i + 1) }
     o += "    \(dim)sound    gain\(off)\n"
@@ -431,9 +431,9 @@ while !args.isEmpty {
     case "--external": preferExternal = true
     case "--help", "-h":
         print("""
-        trackpad-drums: a six-track step sequencer on the trackpad's haptic motor. Mute your Mac first.
+        haptic-drums: a six-track step sequencer on the trackpad's haptic motor. Mute your Mac first.
 
-          trackpad-drums [--bpm <\(Int(minBPM))-\(Int(maxBPM))>] [--preset <1-\(presets.count)>] [--stopped] [--external]
+          haptic-drums [--bpm <\(Int(minBPM))-\(Int(maxBPM))>] [--preset <1-\(presets.count)>] [--stopped] [--external]
 
           presets: \(presets.enumerated().map { "\($0.offset + 1) \($0.element.name)" }.joined(separator: ", "))
 
@@ -506,4 +506,4 @@ with { $0.quit = true }
 usleep(80_000)
 restoreTerminal()
 if let motor { _ = actuatorClose?(motor) }
-print("trackpad-drums: bye.")
+print("haptic-drums: bye.")
