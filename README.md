@@ -39,6 +39,7 @@ It starts playing the first preset straight away. Press **q** to stop.
 ./haptic-drums --preset 3 --bpm 150     start on another preset, at another tempo
 ./haptic-drums --stopped                load but don't play until you press p
 ./haptic-drums --external               play through a Magic Trackpad instead of the built-in one
+./haptic-drums --import kick.wav 1      turn a sample into a sound on track 1 (see Samples)
 ./haptic-drums --help
 ```
 
@@ -87,6 +88,25 @@ rather than a sub, and "noise" is a pair of random tones re-rolled every few mil
 Each sound is a few lines in `drums.swift`: a closure from the hit's age and velocity to a list of tones,
 plus how long the hit rings. Adding a fourth sound to a voice is one more entry in its table. Or make your
 own in the lab.
+
+## Samples
+
+Any sound file macOS can read (wav, aiff, flac, mp3, m4a) can be turned into a sound on a track:
+
+```sh
+./haptic-drums --import kick.flac 1 --import snare.flac 2
+```
+
+The motor never sees audio, so a sample is resynthesised: every 4 ms the six strongest partials between
+100 Hz and 4 kHz are kept, and played back frame by frame. Partials below 100 Hz, where the motor is
+silent, are folded up an octave, so a kick keeps its pitch. Two analysis windows keep the attack sharp
+and the low end resolved; a touch of compression keeps the tail audible. Expect a six-partial, lo-fi
+version of the sound: pitched material (kicks, toms, bass notes, chops) survives well, noise is crunchy,
+subs become their first octave up.
+
+An imported sample is a patch like any other: it sits after the built-in sounds on its track, the
+pitch knob transposes it an octave either way, decay below full shortens it, and it persists in the
+patches file. Up to 4 s per sample; a 2 s sample is 500 frames.
 
 ## The sound lab
 

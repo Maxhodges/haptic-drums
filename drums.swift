@@ -20,9 +20,14 @@
 // the knobs pitch, decay, color, shape, sweep, contour and punch. r rolls a random patch, the arrows turn
 // the knobs, space plays it, a loops it on the beat, s saves it into a track. Patches persist in
 // ~/Library/Application Support/haptic-drums/patches.json.
+//
+// Samples: haptic-drums --import kick.wav 1 turns a sound file into frames of six partials (one per 4 ms)
+// and saves it as a sound on track 1. Any format macOS reads: wav, aiff, flac, mp3, m4a.
 
 import Foundation
 import Darwin
+import Accelerate
+import AVFoundation
 
 // MARK: - The haptic motor (MultitouchSupport, resolved at run time)
 
@@ -349,10 +354,13 @@ let sounds: [[Sound]] = [kickSounds, snareSounds, hatSounds, openHatSounds, clap
 
 enum Machine: Int, CaseIterable, Codable {
     case kick, snare, metal, perc, tone, chord
+    case sample                                    // an imported sound: frames of partials, not a formula
+    static let rollable: [Machine] = [.kick, .snare, .metal, .perc, .tone, .chord]
     var name: String {
         switch self {
         case .kick: return "kick"; case .snare: return "snare"; case .metal: return "metal"
         case .perc: return "perc"; case .tone: return "tone"; case .chord: return "chord"
+        case .sample: return "sample"
         }
     }
     /// What the pitch knob spans, in Hz (the motor is loud from 100 Hz to 4 kHz).
@@ -360,6 +368,7 @@ enum Machine: Int, CaseIterable, Codable {
         switch self {
         case .kick: return (100, 320); case .snare: return (120, 520); case .metal: return (600, 3800)
         case .perc: return (120, 900); case .tone: return (100, 2000); case .chord: return (100, 1000)
+        case .sample: return (100, 100)
         }
     }
     /// The machine that suits a sequencer track, for opening the lab from it.
@@ -376,6 +385,8 @@ struct Patch: Codable {
     var machine = Machine.kick
     var name = "init kick"
     var k: [Double] = [0.4, 0.4, 0.3, 0.3, 0.6, 0.3, 0.3]    // the knobs, in knobNames order
+    var frames: [[Double]]? = nil                            // an imported sample: per frame, hz, amp, hz, amp…
+    var hop: Double? = nil                                   // seconds between those frames
     var pitch: Double { k[0] }
     var decay: Double { k[1] }
     var color: Double { k[2] }
@@ -384,11 +395,33 @@ struct Patch: Codable {
     var contour: Double { k[5] }
     var punch: Double { k[6] }
     var baseHz: Double { let r = machine.range; return r.lo * pow(r.hi / r.lo, pitch) }
-    var ring: Double { 0.03 + decay * decay * 0.8 }
+    var ring: Double {
+        if let frames { return Double(frames.count) * (hop ?? 0.004) }
+        return 0.03 + decay * decay * 0.8
+    }
     var sweepTau: Double { 0.004 + contour * contour * 0.15 }
+
+    /// An imported sample: its frame at this age; the pitch knob transposes ±1 octave, decay below full shortens it.
+    func renderSample(_ frames: [[Double]], _ age: Double, _ v: Double) -> Tones {
+        let idx = Int(age / (hop ?? 0.004))
+        guard idx >= 0, idx < frames.count else { return [] }
+        let transpose: Double = pow(2, (pitch - 0.5) * 2)
+        let env: Double = decay >= 0.99 ? 1 : exp(-age / (0.02 + decay * decay * 1.5))
+        let f = frames[idx]
+        var out: Tones = []
+        var i = 0
+        while i + 1 < f.count {
+            out.append((clampHz(f[i] * transpose), f[i + 1] * v * env))
+            i += 2
+        }
+        let click: Double = punch * 1.2 * v * exp(-age / 0.004)
+        if click > 0.01 { out.append((2600, click)) }
+        return out
+    }
 
     /// The tones at `age` seconds into a hit of velocity `v`.
     func render(_ age: Double, _ v: Double) -> Tones {
+        if let frames { return renderSample(frames, age, v) }
         let tau: Double = ring / 4
         let env: Double = v * exp(-age / tau)
         let slow: Double = v * exp(-age / (ring / 3))
@@ -440,6 +473,8 @@ struct Patch: Codable {
             let root: Double = baseHz * (1 + sweep * 0.5 * sw)
             let amp: Double = 0.9 * slow / Double(notes.count)
             for n in notes { out.append((clampHz(root * n), amp)) }
+        case .sample:
+            break
         }
         if click > 0.01 { out.append((2600, click)) }
         return out
@@ -606,7 +641,7 @@ func renderLab(_ s: State) -> String {
     let seqNote = s.playing ? "   \(dim)sequencer playing underneath\(off)" : ""
     o += "  \(bold)HAPTIC DRUMS · SOUND LAB\(off)   \(Int(s.bpm.rounded())) bpm   \(s.labLoop ? "↻ looping on the beat" : "one-shot")\(seqNote)\n\n"
     o += "  machine   "
-    for m in Machine.allCases { o += (m == p.machine ? inv + " \(m.name) " + off : " \(m.name) ") + " " }
+    for m in Machine.rollable { o += (m == p.machine ? inv + " \(m.name) " + off : " \(m.name) ") + " " }
     o += "  \(dim)1-6\(off)\n"
     o += "  patch     \(bold)\(p.name)\(off)\n\n"
     for (i, name) in knobNames.enumerated() {
@@ -643,7 +678,7 @@ func labKey(_ key: String, _ s: inout State) {
     case " ", "\r", "\n": s.labTrigger += 1
     case "a": s.labLoop.toggle()
     case "r": s.labPatch = randomPatch(s.labPatch.machine)
-    case "R": s.labPatch = randomPatch(Machine.allCases.randomElement()!)
+    case "R": s.labPatch = randomPatch(Machine.rollable.randomElement()!)
     case "1", "2", "3", "4", "5", "6":
         if let i = Int(key), let m = Machine(rawValue: i - 1) {
             s.labPatch.machine = m
@@ -690,12 +725,137 @@ func seqKey(_ key: String, _ s: inout State) {
     }
 }
 
+// MARK: - Importing samples
+// A sample becomes one frame per 4 ms: the six strongest spectral peaks between 100 Hz and 4 kHz, as
+// (frequency, amplitude) pairs. Played back frame by frame, that is the sample as the motor can say it.
+// Partials below 100 Hz, where the motor is silent, are folded up an octave so a kick keeps its pitch.
+
+func importSample(_ path: String, name: String) throws -> Patch {
+    let file = try AVAudioFile(forReading: URL(fileURLWithPath: path))
+    let fmt = file.processingFormat
+    let sr = fmt.sampleRate
+    guard let buf = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: AVAudioFrameCount(file.length)) else { fail("couldn't read \(path).") }
+    try file.read(into: buf)
+    let ch = Int(fmt.channelCount), n = Int(buf.frameLength)
+    guard n > 0, let data = buf.floatChannelData else { fail("\(path) has no audio in it.") }
+    var mono = [Float](repeating: 0, count: n)
+    for c in 0..<ch {
+        let p = data[c]
+        for i in 0..<n { mono[i] += p[i] / Float(ch) }
+    }
+
+    let hop = 0.004
+    let hopN = max(1, Int((sr * hop).rounded()))
+    // Two windows: a long one resolves the low end (a kick's fundamental, folded up), a short one keeps
+    // transients sharp above 300 Hz. Each frame takes its low peaks from the long window, the rest from the short.
+    struct Analyser {
+        let win: Int, half: Int, log2n: vDSP_Length, setup: FFTSetup, hann: [Float], norm: Float
+        var windowed: [Float], real: [Float], imag: [Float], mags: [Float]
+        init(_ log2n: vDSP_Length) {
+            self.log2n = log2n
+            win = 1 << Int(log2n); half = win / 2
+            setup = vDSP_create_fftsetup(log2n, FFTRadix(kFFTRadix2))!
+            var h = [Float](repeating: 0, count: win)
+            vDSP_hann_window(&h, vDSP_Length(win), Int32(vDSP_HANN_NORM))
+            hann = h
+            norm = 2 / h.reduce(0, +)                       // a sine of amplitude A peaks at about A after this
+            windowed = [Float](repeating: 0, count: win)
+            real = [Float](repeating: 0, count: half); imag = real; mags = real
+        }
+        /// Magnitudes (linear, amplitude-scaled) of the frame centred on sample `pos`.
+        mutating func spectrum(_ mono: [Float], at pos: Int) -> [Float] {
+            let n = mono.count
+            for i in 0..<win {
+                let j = pos - half + i
+                windowed[i] = (j >= 0 && j < n ? mono[j] : 0) * hann[i]
+            }
+            real.withUnsafeMutableBufferPointer { rp in
+                imag.withUnsafeMutableBufferPointer { ip in
+                    var split = DSPSplitComplex(realp: rp.baseAddress!, imagp: ip.baseAddress!)
+                    windowed.withUnsafeBufferPointer { wp in
+                        wp.baseAddress!.withMemoryRebound(to: DSPComplex.self, capacity: half) { vDSP_ctoz($0, 2, &split, 1, vDSP_Length(half)) }
+                    }
+                    vDSP_fft_zrip(setup, &split, 1, log2n, FFTDirection(FFT_FORWARD))
+                    vDSP_zvmags(&split, 1, &mags, 1, vDSP_Length(half))
+                }
+            }
+            var out = [Float](repeating: 0, count: half)
+            for k in 0..<half { out[k] = mags[k].squareRoot() * norm }
+            return out
+        }
+        /// Peaks between `lo` and `hi` Hz: local maxima, placed between bins by a parabola through the log magnitudes.
+        func peaks(_ m: [Float], sr: Double, lo: Double, hi: Double) -> [(hz: Double, amp: Double)] {
+            let binHz = sr / Double(win)
+            let kLo = max(2, Int(lo / binHz)), kHi = min(half - 2, Int(hi / binHz))
+            var out: [(hz: Double, amp: Double)] = []
+            guard kLo <= kHi else { return out }
+            for k in kLo...kHi where m[k] > m[k - 1] && m[k] >= m[k + 1] && m[k] > 1e-6 {
+                let a = log(Double(m[k - 1]) + 1e-9), b = log(Double(m[k]) + 1e-9), c = log(Double(m[k + 1]) + 1e-9)
+                let d = a - 2 * b + c
+                let p = d < 0 ? max(-0.5, min(0.5, 0.5 * (a - c) / d)) : 0
+                out.append(((Double(k) + p) * binHz, exp(b - 0.25 * (a - c) * p)))
+            }
+            return out
+        }
+    }
+    var short = Analyser(10)         // 1024: 21 ms at 48 kHz
+    var long = Analyser(12)          // 4096: 85 ms, bins 12 Hz apart
+    defer { vDSP_destroy_fftsetup(short.setup); vDSP_destroy_fftsetup(long.setup) }
+
+    var frames: [[Double]] = []
+    var rms: [Double] = []
+    var pos = 0
+    while pos < n {
+        var sq: Float = 0
+        let from = max(0, pos - 256), to = min(n, pos + 256)
+        mono.withUnsafeBufferPointer { mp in vDSP_measqv(mp.baseAddress! + from, 1, &sq, vDSP_Length(max(1, to - from))) }
+        rms.append(Double(sq.squareRoot()))
+        let ms = short.spectrum(mono, at: pos), ml = long.spectrum(mono, at: pos)
+        var peaks = long.peaks(ml, sr: sr, lo: 30, hi: 300) + short.peaks(ms, sr: sr, lo: 300, hi: 4000)
+        peaks.sort { $0.amp > $1.amp }
+        var fr: [Double] = []
+        for pk in peaks.prefix(6) {
+            var hz = pk.hz
+            while hz < 100 { hz *= 2 }
+            fr.append(hz)
+            fr.append(pk.amp)
+        }
+        frames.append(fr)
+        pos += hopN
+    }
+
+    // Trim silence at both ends; keep at most 4 s.
+    let peakRms = rms.max() ?? 0
+    guard peakRms > 0 else { fail("\(path) is silent.") }
+    let first = rms.firstIndex { $0 > peakRms * 0.005 } ?? 0
+    var last = rms.lastIndex { $0 > peakRms * 0.01 } ?? (rms.count - 1)
+    last = max(first, min(last + 10, rms.count - 1, first + Int(4 / hop)))
+    frames = Array(frames[first...last])
+    // Gentle compression (amp^0.7) keeps tails above the motor's threshold, then normalise so the loudest
+    // frame's partials add up to 1.2 (the motor's level is clamped at 1).
+    let loudest = frames.map { f in stride(from: 1, to: f.count, by: 2).reduce(0.0) { $0 + f[$1] } }.max() ?? 1
+    let k = 1 / max(loudest, 1e-9)
+    frames = frames.map { f in f.enumerated().map { $0.offset % 2 == 1 ? pow($0.element * k, 0.7) : $0.element } }
+    let loudest2 = frames.map { f in stride(from: 1, to: f.count, by: 2).reduce(0.0) { $0 + f[$1] } }.max() ?? 1
+    let k2 = 1.2 / max(loudest2, 1e-9)
+    frames = frames.map { f in f.enumerated().map { $0.offset % 2 == 1 ? $0.element * k2 : $0.element } }
+
+    var p = Patch()
+    p.machine = .sample
+    p.name = name
+    p.k = [0.5, 1, 0, 0, 0, 0, 0]      // pitch centred (no transpose), decay full
+    p.frames = frames
+    p.hop = hop
+    return p
+}
+
 // MARK: - Main
 
 var args = Array(CommandLine.arguments.dropFirst())
 var bpmArg: Double?
 var presetArg = 0
 var startStopped = false
+var importJobs: [(path: String, track: Int)] = []
 func number(after flag: String, _ range: ClosedRange<Double>) -> Double {
     guard let v = args.first.flatMap(Double.init), range.contains(v) else {
         fail("\(flag) needs a number from \(Int(range.lowerBound)) to \(Int(range.upperBound)).")
@@ -709,12 +869,19 @@ while !args.isEmpty {
     case "--bpm": bpmArg = number(after: a, minBPM...maxBPM)
     case "--preset": presetArg = Int(number(after: a, 1...Double(presets.count))) - 1
     case "--stopped": startStopped = true
+    case "--import":
+        guard args.count >= 2, let track = Int(args[1]), (1...Voice.allCases.count).contains(track) else {
+            fail("--import needs a sound file and a track number 1-\(Voice.allCases.count), like: --import kick.wav 1")
+        }
+        importJobs.append((args[0], track))
+        args.removeFirst(2)
     case "--external": preferExternal = true
     case "--help", "-h":
         print("""
         haptic-drums: a six-track step sequencer on the trackpad's haptic motor. Mute your Mac first.
 
           haptic-drums [--bpm <\(Int(minBPM))-\(Int(maxBPM))>] [--preset <1-\(presets.count)>] [--stopped] [--external]
+          haptic-drums --import <sound file> <track 1-\(Voice.allCases.count)>   (repeatable) turn a sample into a sound on that track
 
           presets: \(presets.enumerated().map { "\($0.offset + 1) \($0.element.name)" }.joined(separator: ", "))
 
@@ -734,6 +901,22 @@ while !args.isEmpty {
         exit(0)
     default: fail("unknown option \(a). See --help.")
     }
+}
+
+if !importJobs.isEmpty {
+    var custom = loadPatches()
+    for job in importJobs {
+        var name = URL(fileURLWithPath: job.path).deletingPathExtension().lastPathComponent
+        if let paren = name.lastIndex(of: "("), name.hasSuffix(")") { name = String(name[..<paren]) }   // "Kick_05(2)" → "Kick_05"
+        let patch: Patch
+        do { patch = try importSample(job.path, name: name) } catch { fail("couldn't read \(job.path): \(error.localizedDescription)") }
+        custom[job.track - 1].append(patch)
+        let hz = patch.frames!.compactMap { $0.first }
+        print("imported \"\(name)\" into track \(job.track) (\(Voice.allCases[job.track - 1].name)): \(patch.frames!.count) frames, \(Int(patch.ring * 1000)) ms, loudest partial \(Int(hz.min() ?? 0))-\(Int(hz.max() ?? 0)) Hz")
+    }
+    savePatches(custom)
+    print("saved in \(patchFile.path). In the sequencer, [ and ] on the track reach the new sound.")
+    exit(0)
 }
 
 openMotor()
