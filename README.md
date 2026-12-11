@@ -12,13 +12,13 @@ Mute your Mac. Every sound comes from the trackpad.
 ```text
   HAPTIC DRUMS   124 bpm   ▶ playing   house
 
-                 1  2  3  4   5  6  7  8   9 10 11 12  13 14 15 16    sound    gain
-  1 kick       [◆] ·  ·  ·   ◆  ·  ·  ·   ◆  ·  ·  ·   ◆  ·  ·  ·     punch    ▮▮▮▮▮▮▮▮▮▮▯▯▯▯▯ 100%
-  2 snare       ·  ·  ·  ·   ·  ·  ·  ·   ·  ·  ·  ·   ·  ·  ·  ·     crack    ▮▮▮▮▮▮▮▮▮▮▯▯▯▯▯ 100%
-  3 hat         ●  ·  ·  ·   ●  ·  ·  ·   ●  ·  ·  ·   ●  ·  ·  ·     tick     ▮▮▮▮▮▮▮▮▮▮▯▯▯▯▯ 100%
-  4 open hat    ·  ·  ●  ·   ·  ·  ●  ·   ·  ·  ●  ·   ·  ·  ●  ·     ride     ▮▮▮▮▮▮▮▮▮▮▯▯▯▯▯ 100%
-  5 clap        ·  ·  ·  ·   ◆  ·  ·  ·   ·  ·  ·  ·   ◆  ·  ·  ·     hands    ▮▮▮▮▮▮▮▮▮▮▯▯▯▯▯ 100%
-  6 tom         ·  ·  ·  ·   ·  ·  ·  ·   ·  ·  ·  ·   ·  ·  ●  ·     low      ▮▮▮▮▮▮▮▮▮▮▯▯▯▯▯ 100%
+                 1  2  3  4   5  6  7  8   9 10 11 12  13 14 15 16    sound          gain        len scale
+  1 kick       [◆] ·  ·  ·   ◆  ·  ·  ·   ◆  ·  ·  ·   ◆  ·  ·  ·     punch          ▮▮▮▮▮▮▮▯▯▯ 100%  16 ×1
+  2 snare       ·  ·  ·  ·   ·  ·  ·  ·   ·  ·  ·  ·   ·  ·  ·  ·     crack          ▮▮▮▮▮▮▮▯▯▯ 100%  16 ×1
+  3 hat         ●  ·  ·  ·   ●  ·  ·  ·   ●  ·  ·  ·   ●  ·  ·  ·     tick           ▮▮▮▮▮▮▮▯▯▯ 100%  12 ×2
+  4 open hat    ·  ·  ●  ·   ·  ·  ●  ·   ·  ·  ●  ·   ·  ·  ●  ·     ride           ▮▮▮▮▮▮▮▯▯▯ 100%  16 ×1
+  5 clap        ·  ·  ·  ·   ◆  ·  ·  ·   ·  ·  ·  ·   ◆  ·  ·  ·     hands          ▮▮▮▮▮▮▮▯▯▯ 100%  16 ×1
+  6 tom         ·  ·  ·  ·   ·  ·  ·  ·   ·  ·  ·  ·   ·  ·  ●  ·     low            ▮▮▮▮▮▮▮▯▯▯ 100%  16 ×1
 ```
 
 ## Run it
@@ -45,7 +45,9 @@ It starts playing the first preset straight away. Press **q** to stop.
 ## Play it
 
 The grid is sixteen sixteenth notes across, one bar. Each step is off `·`, a hit `●` or an accent `◆`.
-The column being played is highlighted; the cursor is the cell in brackets.
+Each track's playing step is highlighted; the cursor is the cell in brackets. A track can be shorter than
+sixteen steps (its unused steps are dimmed) and can run at its own speed, so a 12-step hat at ×2 drifts
+against a 16-step kick and comes back round every few bars, the way it does on an Elektron box.
 
 | Keys | What they do |
 |------|--------------|
@@ -56,6 +58,8 @@ The column being played is highlighted; the cursor is the cell in brackets.
 | **<** **>** | tempo down / up by 1 |
 | **[** **]** | previous / next sound for this track |
 | **,** **.** | gain down / up for this track, 0–150 % |
+| **{** **}** | this track's length, 1–16 steps: shorter tracks loop against the others (polymeter) |
+| **/** **\*** | this track's speed: ×¼, ×½, ×1, ×2, ×4 (halve or double it) |
 | **m** | mute this track |
 | **c** | clear this track |
 | **C** | clear everything |

@@ -12,6 +12,7 @@
 // Keys:  arrows / hjkl  move          space  toggle step: off → hit → accent
 //        p or return    play / stop   - +    tempo ±5     < >  tempo ±1
 //        [ ]  sound of this track      , .    gain of this track
+//        { }  length of this track     / *    speed of this track (×¼ … ×4)
 //        m  mute track   c  clear track   C  clear all   r  random pattern
 //        1-4  presets    tab  the sound lab   q  quit
 //
@@ -174,14 +175,18 @@ struct Track {
     var muted = false
     var sound = 0                                  // index into sounds[voice]
     var gain = 1.0                                 // 0 … 1.5
+    var length = 16                                // steps before this track loops (polymeter)
+    var scale = 2                                  // index into scales: how fast its steps run
 }
+let scales: [Double] = [0.25, 0.5, 1, 2, 4]
+let scaleNames = ["×¼", "×½", "×1", "×2", "×4"]
 let minBPM = 80.0, maxBPM = 150.0
 struct State {
     var tracks = [Track](repeating: Track(), count: Voice.allCases.count)
     var bpm = 120.0
     var playing = true
     var cursorTrack = 0, cursorStep = 0
-    var currentStep = -1
+    var currentSteps = [Int](repeating: -1, count: Voice.allCases.count)
     var presetName = ""
     var version = 0
     var quit = false
@@ -219,6 +224,8 @@ func load(_ p: Preset, into s: inout State) {
     for (i, row) in p.rows.enumerated() {
         s.tracks[i].steps = row.map { $0 == "X" ? 2 : $0 == "x" ? 1 : 0 }
         s.tracks[i].muted = false
+        s.tracks[i].length = 16
+        s.tracks[i].scale = 2
     }
     s.bpm = p.bpm
     s.presetName = p.name
@@ -482,29 +489,49 @@ func tones(_ h: Hit, age: Double) -> Tones {
 }
 
 func audioLoop() {
+    let n = Voice.allCases.count
     var ringing: [Hit] = []
     let start = mach_absolute_time()
-    var t = 0.0, step = 0, nextStepAt = 0.0, labNextAt = 0.0, lastTrigger = 0
+    var t = 0.0, labNextAt = 0.0, beatNextAt = 0.0, lastTrigger = 0
+    var pos = [Int](repeating: 0, count: n)          // each track's step: its own counter and clock
+    var nextAt = [Double](repeating: 0, count: n)
     var wasPlaying = false
     while !with({ $0.quit }) && !sigQuit {
         let (playing, bpm, inLab, labLoop, labTrigger, labPatch) = with { ($0.playing, $0.bpm, $0.lab, $0.labLoop, $0.labTrigger, $0.labPatch) }
-        if playing && !wasPlaying { step = 0; nextStepAt = t }
-        if !playing && wasPlaying { ringing.removeAll { !$0.lab }; with { $0.currentStep = -1; $0.version += 1 } }
+        let sixteenth: Double = 15 / bpm
+        if playing && !wasPlaying {
+            for i in 0..<n { pos[i] = 0; nextAt[i] = t }
+            beatNextAt = t
+        }
+        if !playing && wasPlaying { ringing.removeAll { !$0.lab }; with { $0.currentSteps = [Int](repeating: -1, count: n); $0.version += 1 } }
         wasPlaying = playing
         let labHit = Hit(sound: sound(of: labPatch), gain: 1, t: t, vel: 1, lab: true)
-        if playing && t >= nextStepAt - 0.0005 {
-            let hits = with { s -> [Hit] in
-                s.currentStep = step; s.version += 1
-                return Voice.allCases.compactMap { v in
-                    let tr = s.tracks[v.rawValue], vel = tr.steps[step]
-                    guard vel > 0, !tr.muted, tr.gain > 0 else { return nil }
-                    return Hit(sound: soundFor(s, v.rawValue, tr.sound), gain: tr.gain, t: t, vel: vel == 2 ? 1 : 0.6, lab: false)
+        if playing {
+            var due: [Int] = []
+            for i in 0..<n where t >= nextAt[i] - 0.0005 { due.append(i) }
+            if !due.isEmpty {
+                let hits = with { s -> [Hit] in
+                    var out: [Hit] = []
+                    for i in due {
+                        let tr = s.tracks[i]
+                        let step = pos[i] % max(1, tr.length)
+                        s.currentSteps[i] = step
+                        let vel = tr.steps[step]
+                        if vel > 0, !tr.muted, tr.gain > 0 {
+                            out.append(Hit(sound: soundFor(s, i, tr.sound), gain: tr.gain, t: t, vel: vel == 2 ? 1 : 0.6, lab: false))
+                        }
+                        pos[i] = (step + 1) % max(1, tr.length)
+                        nextAt[i] += sixteenth / scales[tr.scale]
+                    }
+                    s.version += 1
+                    return out
                 }
+                ringing += hits
             }
-            ringing += hits
-            if inLab && labLoop && step % 4 == 0 { ringing.append(labHit) }   // the lab loop rides the beat
-            step = (step + 1) % steps
-            nextStepAt += 15 / bpm          // one sixteenth
+            if t >= beatNextAt - 0.0005 {                       // the lab loop rides the beat
+                if inLab && labLoop { ringing.append(labHit) }
+                beatNextAt += 60 / bpm
+            }
         }
         if labTrigger != lastTrigger { lastTrigger = labTrigger; ringing.append(labHit) }
         if inLab && labLoop && !playing {
@@ -516,7 +543,11 @@ func audioLoop() {
         var mix: Tones = []
         for h in ringing { mix += tones(h, age: t - h.t) }
         var frame = 0.004                   // retrigger every 4 ms, or sooner to land the next step on time
-        if playing { let dt = nextStepAt - t; if dt > 0.0035, dt < frame { frame = dt } }
+        if playing {
+            for i in 0..<n { let dt = nextAt[i] - t; if dt > 0.0035, dt < frame { frame = dt } }
+            let dt = beatNextAt - t
+            if dt > 0.0035, dt < frame { frame = dt }
+        }
         mix.sort { $0.amp > $1.amp }
         let use = Array(mix.prefix(6))
         let total = use.reduce(0) { $0 + $1.amp }
@@ -534,7 +565,7 @@ func render(_ s: State) -> String {
     o += "  \(bold)HAPTIC DRUMS\(off)   \(Int(s.bpm.rounded())) bpm   \(s.playing ? "▶ playing" : "■ stopped")   \(dim)\(s.presetName)\(off)\n\n"
     o += "               "
     for i in 0..<steps { o += (i % 4 == 0 && i > 0 ? " " : "") + String(format: "%3d", i + 1) }
-    o += "    \(dim)sound          gain\(off)\n"
+    o += "    \(dim)sound          gain        len scale\(off)\n"
     for v in Voice.allCases {
         let tr = s.tracks[v.rawValue]
         var name = v.name
@@ -546,21 +577,24 @@ func render(_ s: State) -> String {
             let glyph = vel == 0 ? "·" : vel == 1 ? "●" : "◆"
             let cursor = v.rawValue == s.cursorTrack && i == s.cursorStep
             var cell = cursor ? "[\(glyph)]" : " \(glyph) "
-            if i == s.currentStep { cell = inv + cell + off }
-            else if tr.muted { cell = dim + cell + off }
+            if i == s.currentSteps[v.rawValue] { cell = inv + cell + off }
+            else if tr.muted || i >= tr.length { cell = dim + cell + off }
             else if vel == 2 { cell = bold + cell + off }
             o += cell
         }
         var sname = String(soundFor(s, v.rawValue, tr.sound).name.prefix(14))
         while sname.count < 14 { sname += " " }
-        let bars = Int((tr.gain * 10).rounded())
-        let gainBar = String(repeating: "▮", count: bars) + String(repeating: "▯", count: max(0, 15 - bars))
+        let bars = Int((tr.gain / 1.5 * 10).rounded())
+        let gainBar = String(repeating: "▮", count: bars) + String(repeating: "▯", count: max(0, 10 - bars))
         let selected = v.rawValue == s.cursorTrack
-        o += "    \(selected ? bold : dim)\(sname) \(gainBar) \(Int((tr.gain * 100).rounded()))%\(off)"
+        let pct = String(format: "%4d%%", Int((tr.gain * 100).rounded()))
+        let len = String(format: "%3d", tr.length)
+        o += "    \(selected ? bold : dim)\(sname) \(gainBar)\(pct) \(len) \(scaleNames[tr.scale])\(off)"
         o += tr.muted ? "  \(dim)muted\(off)\n" : "\n"
     }
     o += "\n  \(dim)arrows move · space toggles (· ● ◆) · p play/stop · - + tempo ±5 · < > tempo ±1 (\(Int(minBPM))-\(Int(maxBPM)))\n"
-    o += "  [ ] sound · , . gain · m mute · c clear track · C clear all · r random · 1-4 presets · tab sound lab · q quit\n\n"
+    o += "  [ ] sound · , . gain · { } track length · / * track speed · m mute · c clear track · C clear all\n"
+    o += "  r random · 1-4 presets · tab sound lab · q quit\n\n"
     o += "  mute your Mac: every sound comes from the trackpad.\(off)\n"
     return o
 }
@@ -642,6 +676,10 @@ func seqKey(_ key: String, _ s: inout State) {
     case "]": let c = soundCount(s, s.cursorTrack); s.tracks[s.cursorTrack].sound = (s.tracks[s.cursorTrack].sound + 1) % c
     case ",": s.tracks[s.cursorTrack].gain = max(0, (s.tracks[s.cursorTrack].gain * 10 - 1).rounded() / 10)
     case ".": s.tracks[s.cursorTrack].gain = min(1.5, (s.tracks[s.cursorTrack].gain * 10 + 1).rounded() / 10)
+    case "{": s.tracks[s.cursorTrack].length = max(1, s.tracks[s.cursorTrack].length - 1)
+    case "}": s.tracks[s.cursorTrack].length = min(steps, s.tracks[s.cursorTrack].length + 1)
+    case "/": s.tracks[s.cursorTrack].scale = max(0, s.tracks[s.cursorTrack].scale - 1)
+    case "*": s.tracks[s.cursorTrack].scale = min(scales.count - 1, s.tracks[s.cursorTrack].scale + 1)
     case "m": s.tracks[s.cursorTrack].muted.toggle()
     case "c": s.tracks[s.cursorTrack].steps = [Int](repeating: 0, count: steps)
     case "C": for i in 0..<n { s.tracks[i].steps = [Int](repeating: 0, count: steps) }; s.presetName = ""
@@ -682,6 +720,7 @@ while !args.isEmpty {
 
           keys: arrows/hjkl move · space toggles a step (off → hit → accent) · p play/stop
                 - + tempo ±5 · < > tempo ±1 · [ ] sound of the track · , . gain of the track
+                { } track length (1-16 steps, for polymeter) · / * track speed (×¼ … ×4)
                 m mute track · c clear track · C clear all · r random pattern · 1-\(presets.count) presets
                 tab opens the sound lab · q quit
 
