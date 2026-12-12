@@ -12,6 +12,8 @@
 //            --from <s>       start this many seconds in
 //            --tau <s>        how long a held note takes to fade to a third (default 0.9: harpsichord-ish)
 //            --bright         add a second harmonic to notes when there are spare tones
+//            --fixed          4 ms frames. By default each frame lasts a whole number of periods of the loudest
+//                             note (about 4 ms), so that note restarts at a zero crossing and stays clean.
 //            --gain <x>       overall level (default 1)
 //            --external       play through a Magic Trackpad
 //            --dry            parse and schedule, but don't open the motor (prints a summary)
@@ -201,7 +203,7 @@ func readMIDI(_ path: String) throws -> Song {
 
 // MARK: - Playing
 
-var speed = 1.0, transpose = 0, from = 0.0, tau = 0.9, bright = false, gain = 1.0, dry = false, info = false
+var speed = 1.0, transpose = 0, from = 0.0, tau = 0.9, bright = false, gain = 1.0, dry = false, info = false, sync = true
 var path: String?
 var args = Array(CommandLine.arguments.dropFirst())
 func num(_ flag: String) -> Double {
@@ -217,6 +219,7 @@ while let a = args.first {
     case "--tau": tau = num(a)
     case "--gain": gain = num(a)
     case "--bright": bright = true
+    case "--fixed": sync = false
     case "--external": preferExternal = true
     case "--dry": dry = true
     case "--info": info = true
@@ -224,7 +227,8 @@ while let a = args.first {
         print("""
           haptic-midi <file.mid>  plays a MIDI file on the trackpad's haptic motor. Mute your Mac first.
           options: --speed <x>  --transpose <semitones>  --from <seconds>  --tau <seconds>  --bright
-                   --gain <x>  --external  --dry  --info
+                   --fixed (4 ms frames instead of frames synced to the loudest note)  --gain <x>
+                   --external  --dry  --info
         """); exit(0)
     default: if a.hasPrefix("-") { fail("unknown option \(a)") } else { path = a }
     }
@@ -305,7 +309,11 @@ while t < song.length + 0.5 {
     }
     peakTones = max(peakTones, picked.count)
     let level = Float(min(1, picked.reduce(0) { $0 + $1.amp } * gain))
-    if !dry { play(picked, ms: hop * 1000, level: level) }
+    // Frame length: about 4 ms, but by default a whole number of periods of the loudest tone, so restarting
+    // the sines each frame doesn't put a 250 Hz buzz under it.
+    var frame = hop
+    if sync, let top = picked.first { let period = 1 / top.hz; frame = max(1, (hop / period).rounded()) * period }
+    if !dry { play(picked, ms: frame * 1000, level: level) }
     frameCount += 1
     if frameCount % 25 == 0 {
         let names = live.filter { t <= $0.off }.map { noteName($0.key + transpose) }.sorted()
@@ -313,7 +321,7 @@ while t < song.length + 0.5 {
         let line = "  \(fmt(t / speed)) / \(fmt(lengthAtSpeed))   \(marker.padding(toLength: 34, withPad: " ", startingAt: 0))  \(names.joined(separator: " "))"
         if line != lastLine { print("\r\u{1b}[K" + line, terminator: ""); fflush(stdout); lastLine = line }
     }
-    t += hop * speed
+    t += frame * speed
     if !dry { waitUntil(start + UInt64((t - from) / speed * ticksPerSecond)) }
 }
 play([], ms: 1, level: 0)
