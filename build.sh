@@ -1,9 +1,12 @@
 #!/bin/sh
-# Builds ./haptic-drums for this Mac. Run: ./build.sh && ./haptic-drums
+# Builds ./haptic-drums and ./haptic-midi for this Mac. Run: ./build.sh && ./haptic-drums
 set -e
 cd "$(dirname "$0")"
 arch=$(uname -m)
-swiftc -O -target "$arch-apple-macos12" drums.swift -o haptic-drums.new
-codesign -s - -f haptic-drums.new 2>/dev/null
-mv -f haptic-drums.new haptic-drums
-echo "built ./haptic-drums. Mute your Mac, then run: ./haptic-drums"
+for name in drums midi; do
+  out="haptic-$name"
+  swiftc -O -target "$arch-apple-macos12" "$name.swift" -o "$out.new"
+  codesign -s - -f "$out.new" 2>/dev/null
+  mv -f "$out.new" "$out"
+done
+echo "built ./haptic-drums and ./haptic-midi. Mute your Mac, then run: ./haptic-drums"

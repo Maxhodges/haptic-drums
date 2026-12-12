@@ -1,0 +1,313 @@
+// haptic-midi · plays a Standard MIDI File on a MacBook's Force Touch trackpad.
+//
+// Same mechanism as haptic-drums and nospeaker: the trackpad's haptic motor, driven through MultitouchSupport
+// (a private macOS framework). Every 4 ms the six loudest sounding notes become six sine tones in one
+// actuation. Mute your Mac: everything you hear comes from the trackpad. The motor is never driven past its
+// normal maximum.
+//
+//   haptic-midi aria.mid
+//   haptic-midi goldberg.mid --speed 1.1 --transpose 12 --from 90
+//   options: --speed <x>      tempo multiplier (default 1)
+//            --transpose <n>  semitones (default 0)
+//            --from <s>       start this many seconds in
+//            --tau <s>        how long a held note takes to fade to a third (default 0.9: harpsichord-ish)
+//            --bright         add a second harmonic to notes when there are spare tones
+//            --gain <x>       overall level (default 1)
+//            --external       play through a Magic Trackpad
+//            --dry            parse and schedule, but don't open the motor (prints a summary)
+//            --info           print the file's tracks, tempo and length, then exit
+//
+// Notes below 100 Hz are folded up an octave (the motor is silent down there); notes above 4 kHz down.
+
+import Foundation
+import Darwin
+
+// MARK: - The haptic motor (MultitouchSupport, resolved at run time)
+
+let mt = dlopen("/System/Library/PrivateFrameworks/MultitouchSupport.framework/MultitouchSupport", RTLD_NOW)
+func sym<T>(_ name: String, _: T.Type) -> T? {
+    guard let mt, let p = dlsym(mt, name) else { return nil }
+    return unsafeBitCast(p, to: T.self)
+}
+typealias CreateList = @convention(c) () -> Unmanaged<CFArray>?
+typealias GetID = @convention(c) (UnsafeMutableRawPointer, UnsafeMutablePointer<UInt64>) -> Int32
+typealias IsBuiltIn = @convention(c) (UnsafeMutableRawPointer) -> Bool
+typealias ActuatorCreate = @convention(c) (UInt64) -> Unmanaged<CFTypeRef>?
+typealias ActuatorOpen = @convention(c) (CFTypeRef) -> Int32
+typealias ActuatorClose = @convention(c) (CFTypeRef) -> Int32
+typealias ActuationCreate = @convention(c) (CFDictionary, Int32) -> UnsafeMutableRawPointer?
+typealias ActuationPlay = @convention(c) (UnsafeMutableRawPointer, UnsafeMutableRawPointer, UInt32, Float, Float) -> Int32
+
+let createList = sym("MTDeviceCreateList", CreateList.self)
+let getID = sym("MTDeviceGetDeviceID", GetID.self)
+let isBuiltIn = sym("MTDeviceIsBuiltIn", IsBuiltIn.self)
+let actuatorCreate = sym("MTActuatorCreateFromDeviceID", ActuatorCreate.self)
+let actuatorOpen = sym("MTActuatorOpen", ActuatorOpen.self)
+let actuatorClose = sym("MTActuatorClose", ActuatorClose.self)
+let actuationCreate = sym("MTActuationCreateFromDictionary", ActuationCreate.self)
+let actuationPlay = sym("MTActuationActuate", ActuationPlay.self)
+
+var preferExternal = false
+var motor: CFTypeRef?
+var motorPointer: UnsafeMutableRawPointer?
+
+func fail(_ message: String) -> Never {
+    FileHandle.standardError.write("\n  haptic-midi: \(message)\n\n".data(using: .utf8)!)
+    exit(1)
+}
+
+func openMotor() {
+    guard let createList, let getID, let actuatorCreate, let actuatorOpen, actuationCreate != nil, actuationPlay != nil else {
+        fail("this version of macOS doesn't have the trackpad functions this needs.")
+    }
+    guard let list = createList()?.takeRetainedValue(), CFArrayGetCount(list) > 0 else {
+        fail("no trackpad was found. It needs a Force Touch trackpad: a MacBook from 2015 on, or a Magic Trackpad 2 or newer.")
+    }
+    var devices: [(id: UInt64, builtIn: Bool)] = []
+    for i in 0..<CFArrayGetCount(list) {
+        guard let raw = CFArrayGetValueAtIndex(list, i) else { continue }
+        let dev = UnsafeMutableRawPointer(mutating: raw)
+        var id: UInt64 = 0
+        if getID(dev, &id) == 0 { devices.append((id, isBuiltIn?(dev) ?? false)) }
+    }
+    let order = preferExternal ? devices.filter { !$0.builtIn } : devices.sorted { $0.builtIn && !$1.builtIn }
+    for d in order {
+        if let ref = actuatorCreate(d.id)?.takeRetainedValue(), actuatorOpen(ref) == 0 {
+            motor = ref
+            motorPointer = Unmanaged.passUnretained(ref as AnyObject).toOpaque()
+            return
+        }
+    }
+    fail(preferExternal ? "--external was given, but no external trackpad with a haptic motor was found."
+                        : "found a trackpad, but not one with a haptic motor (Force Touch), so it can't make sound.")
+}
+
+/// Plays tones (Hz, relative strength) together for `ms` at overall `level` (0…1). Strengths are scaled to
+/// add up to 1; the level is clamped, so the motor never goes past its normal maximum.
+func play(_ tones: [(hz: Double, amp: Double)], ms: Double, level: Float) {
+    guard let motorPointer, !tones.isEmpty else { return }
+    let sum = max(tones.reduce(0) { $0 + $1.amp }, 0.0001)
+    let shape: [String: Any] = [
+        "BaseWaveform": ["Type": "Gaussian", "Amplitude": 0.0, "DurationMS": ms],
+        "Tones": tones.map { ["Type": "Sine", "Amplitude": $0.amp / sum, "DurationMS": ms, "DelayMS": 0.0, "FrequencykHz": $0.hz / 1000] },
+    ]
+    guard let act = actuationCreate!(shape as CFDictionary, 0) else { return }
+    _ = actuationPlay!(act, motorPointer, 0, min(1, max(0, level)), 0)
+    Unmanaged<AnyObject>.fromOpaque(act).release()
+}
+
+// MARK: - Clock
+
+var timebase = mach_timebase_info_data_t()
+mach_timebase_info(&timebase)
+let ticksPerSecond = 1e9 * Double(timebase.denom) / Double(timebase.numer)
+func waitUntil(_ t: UInt64) {
+    let margin = UInt64(0.0015 * ticksPerSecond)
+    while true {
+        let n = mach_absolute_time()
+        if n >= t { return }
+        if t - n > margin { usleep(useconds_t(Double(t - n - margin) / ticksPerSecond * 1e6)) }
+    }
+}
+
+// MARK: - Standard MIDI File
+
+struct Note { var key: Int; var vel: Double; var on: Double; var off: Double; var track: Int }
+struct Song { var notes: [Note]; var tracks: [String]; var tempos: [(at: Double, bpm: Double)]; var division: Int; var length: Double }
+
+struct Reader {
+    let d: [UInt8]; var i = 0
+    init(_ d: [UInt8]) { self.d = d }
+    var atEnd: Bool { i >= d.count }
+    mutating func u8() -> Int { defer { i += 1 }; return i < d.count ? Int(d[i]) : 0 }
+    mutating func u16() -> Int { let a = u8(); return a << 8 | u8() }
+    mutating func u32() -> Int { let a = u16(); return a << 16 | u16() }
+    mutating func vlq() -> Int {
+        var v = 0
+        for _ in 0..<4 { let b = u8(); v = v << 7 | (b & 0x7f); if b & 0x80 == 0 { break } }
+        return v
+    }
+    mutating func bytes(_ n: Int) -> [UInt8] { let s = Array(d[min(i, d.count)..<min(i + n, d.count)]); i += n; return s }
+}
+
+func readMIDI(_ path: String) throws -> Song {
+    let data = try Data(contentsOf: URL(fileURLWithPath: path))
+    var r = Reader([UInt8](data))
+    guard r.bytes(4) == Array("MThd".utf8) else { throw NSError(domain: "midi", code: 1, userInfo: [NSLocalizedDescriptionKey: "not a MIDI file (no MThd header)"]) }
+    let headerLen = r.u32()
+    let format = r.u16(), nTracks = r.u16(), division = r.u16()
+    r.i += max(0, headerLen - 6)
+    guard division & 0x8000 == 0 else { throw NSError(domain: "midi", code: 2, userInfo: [NSLocalizedDescriptionKey: "SMPTE time division isn't supported"]) }
+    _ = format
+    // Pass 1: gather every event with its absolute tick.
+    struct Ev { var tick: Int; var track: Int; var status: Int; var a: Int; var b: Int; var meta: [UInt8] }
+    var events: [Ev] = []
+    var names: [String] = []
+    for t in 0..<nTracks {
+        guard !r.atEnd else { break }
+        let id = r.bytes(4), len = r.u32()
+        guard id == Array("MTrk".utf8) else { r.i += len; names.append("?"); continue }
+        var tr = Reader(r.bytes(len))
+        var tick = 0, running = 0, name = ""
+        while !tr.atEnd {
+            tick += tr.vlq()
+            var status = tr.u8()
+            if status == 0xff {
+                let type = tr.u8(), n = tr.vlq(), body = tr.bytes(n)
+                if type == 0x51, body.count == 3 { events.append(Ev(tick: tick, track: t, status: 0xff, a: 0x51, b: 0, meta: body)) }
+                if type == 0x03, name.isEmpty { name = String(decoding: body, as: UTF8.self) }
+                if type == 0x2f { break }
+                continue
+            }
+            if status == 0xf0 || status == 0xf7 { let n = tr.vlq(); _ = tr.bytes(n); continue }
+            if status < 0x80 { tr.i -= 1; status = running } else { running = status }
+            let kind = status & 0xf0
+            let a = tr.u8()
+            let b = (kind == 0xc0 || kind == 0xd0) ? 0 : tr.u8()
+            if kind == 0x90 || kind == 0x80 { events.append(Ev(tick: tick, track: t, status: kind, a: a, b: b, meta: [])) }
+        }
+        names.append(name.isEmpty ? "track \(t + 1)" : name)
+    }
+    events.sort { $0.tick != $1.tick ? $0.tick < $1.tick : ($0.status == 0xff ? 0 : 1) < ($1.status == 0xff ? 0 : 1) }
+    // Pass 2: ticks → seconds through the tempo map, pairing note-ons with note-offs.
+    var secPerTick = 0.5 / Double(division), lastTick = 0, time = 0.0
+    var tempos: [(at: Double, bpm: Double)] = [(0, 120)]
+    var open: [Int: Note] = [:]
+    var notes: [Note] = []
+    for e in events {
+        time += Double(e.tick - lastTick) * secPerTick
+        lastTick = e.tick
+        if e.status == 0xff {
+            let us = Int(e.meta[0]) << 16 | Int(e.meta[1]) << 8 | Int(e.meta[2])
+            secPerTick = Double(us) / 1e6 / Double(division)
+            tempos.append((time, 60e6 / Double(us)))
+            continue
+        }
+        let id = e.track << 8 | e.a
+        if e.status == 0x90 && e.b > 0 {
+            if var n = open[id] { n.off = time; notes.append(n) }
+            open[id] = Note(key: e.a, vel: Double(e.b) / 127, on: time, off: time, track: e.track)
+        } else if var n = open[id] {
+            n.off = time; notes.append(n); open[id] = nil
+        }
+    }
+    for var n in open.values { n.off = time; notes.append(n) }
+    notes.sort { $0.on < $1.on }
+    return Song(notes: notes, tracks: names, tempos: tempos, division: division, length: time)
+}
+
+// MARK: - Playing
+
+var speed = 1.0, transpose = 0, from = 0.0, tau = 0.9, bright = false, gain = 1.0, dry = false, info = false
+var path: String?
+var args = Array(CommandLine.arguments.dropFirst())
+func num(_ flag: String) -> Double {
+    guard let s = args.first, let v = Double(s) else { fail("\(flag) needs a number.") }
+    args.removeFirst(); return v
+}
+while let a = args.first {
+    args.removeFirst()
+    switch a {
+    case "--speed": speed = num(a)
+    case "--transpose": transpose = Int(num(a))
+    case "--from": from = num(a)
+    case "--tau": tau = num(a)
+    case "--gain": gain = num(a)
+    case "--bright": bright = true
+    case "--external": preferExternal = true
+    case "--dry": dry = true
+    case "--info": info = true
+    case "--help", "-h":
+        print("""
+          haptic-midi <file.mid>  plays a MIDI file on the trackpad's haptic motor. Mute your Mac first.
+          options: --speed <x>  --transpose <semitones>  --from <seconds>  --tau <seconds>  --bright
+                   --gain <x>  --external  --dry  --info
+        """); exit(0)
+    default: if a.hasPrefix("-") { fail("unknown option \(a)") } else { path = a }
+    }
+}
+guard let path else { fail("give it a MIDI file: haptic-midi song.mid") }
+guard speed > 0.05 && speed < 20 else { fail("--speed is a tempo multiplier between 0.05 and 20.") }
+let song: Song
+do { song = try readMIDI(path) } catch { fail("couldn't read \(path): \(error.localizedDescription)") }
+guard !song.notes.isEmpty else { fail("that file has no notes.") }
+
+func noteName(_ k: Int) -> String {
+    let names = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+    return "\(names[((k % 12) + 12) % 12])\(k / 12 - 1)"
+}
+func hz(_ key: Int) -> Double {
+    var f = 440 * pow(2, Double(key + transpose - 69) / 12)
+    while f < 100 { f *= 2 }
+    while f > 4000 { f /= 2 }
+    return f
+}
+func fmt(_ s: Double) -> String { String(format: "%d:%02d", Int(s) / 60, Int(s) % 60) }
+
+let lengthAtSpeed = song.length / speed
+let lowest = song.notes.map(\.key).min()!, highest = song.notes.map(\.key).max()!
+if info || dry {
+    print("  \(path)")
+    print("  \(song.notes.count) notes, \(fmt(song.length)) at the file's tempo, \(fmt(lengthAtSpeed)) at speed \(speed)")
+    print("  range \(noteName(lowest)) to \(noteName(highest))" + (lowest < 43 ? " (notes below G2 are folded up an octave)" : ""))
+    print("  tempo \(song.tempos.map { String(format: "%.0f", $0.bpm) }.prefix(6).joined(separator: ", "))\(song.tempos.count > 6 ? ", …" : "") bpm")
+    for (i, name) in song.tracks.enumerated() {
+        let n = song.notes.filter { $0.track == i }.count
+        if n > 0 { print("  track \(i + 1): \(name), \(n) notes") }
+    }
+    // Polyphony: how often more than six notes sound at once (those frames lose their quietest notes).
+    var maxPoly = 0, over = 0, frames = 0
+    var t = 0.0
+    while t < song.length {
+        let p = song.notes.filter { $0.on <= t && $0.off > t }.count
+        maxPoly = max(maxPoly, p); if p > 6 { over += 1 }; frames += 1
+        t += 0.05
+    }
+    print("  up to \(maxPoly) notes at once; more than six in \(String(format: "%.1f", 100 * Double(over) / Double(max(1, frames))))% of the piece")
+    if info { exit(0) }
+}
+
+if !dry { openMotor() }
+signal(SIGINT) { _ in play([], ms: 1, level: 0); print("\n"); exit(0) }
+signal(SIGTERM) { _ in exit(0) }
+
+let hop = 0.004
+let start = mach_absolute_time()
+var t = from
+var next = 0                       // index of the first note not yet started
+var live: [Note] = []
+var frameCount = 0, droppedFrames = 0, peakTones = 0
+print("  playing \(path)  (\(fmt(lengthAtSpeed)))  ctrl-c stops\n")
+var lastLine = ""
+while t < song.length + 0.5 {
+    while next < song.notes.count && song.notes[next].on <= t { live.append(song.notes[next]); next += 1 }
+    // Each note: a fade with time constant tau while held (the 4 ms frame is attack enough), a 40 ms release after.
+    var tones: [(hz: Double, amp: Double)] = []
+    live.removeAll { n in
+        let age = t - n.on
+        var a = n.vel * exp(-age / tau)
+        if t > n.off { a *= exp(-(t - n.off) / 0.04) }
+        if a < 0.004 { return true }
+        tones.append((hz(n.key), a))
+        return false
+    }
+    tones.sort { $0.amp > $1.amp }
+    if tones.count > 6 { droppedFrames += 1 }
+    var picked = Array(tones.prefix(6))
+    if bright {
+        for tn in tones.prefix(6) where picked.count < 6 { let h = tn.hz * 2; if h <= 4000 { picked.append((h, tn.amp * 0.25)) } }
+    }
+    peakTones = max(peakTones, picked.count)
+    let level = Float(min(1, picked.reduce(0) { $0 + $1.amp } * gain))
+    if !dry { play(picked, ms: hop * 1000, level: level) }
+    frameCount += 1
+    if frameCount % 25 == 0 {
+        let names = live.filter { t <= $0.off }.map { noteName($0.key + transpose) }.sorted()
+        let line = "  \(fmt(t / speed)) / \(fmt(lengthAtSpeed))   \(names.joined(separator: " "))"
+        if line != lastLine { print("\r\u{1b}[K" + line, terminator: ""); fflush(stdout); lastLine = line }
+    }
+    t += hop * speed
+    if !dry { waitUntil(start + UInt64((t - from) / speed * ticksPerSecond)) }
+}
+play([], ms: 1, level: 0)
+print("\n\n  done. \(frameCount) frames; more than six notes sounding in \(droppedFrames) of them.\n")

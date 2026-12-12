@@ -40,6 +40,7 @@ It starts playing the first preset straight away. Press **q** to stop.
 ./haptic-drums --stopped                load but don't play until you press p
 ./haptic-drums --external               play through a Magic Trackpad instead of the built-in one
 ./haptic-drums --import kick.wav 1      turn a sample into a sound on track 1 (see Samples)
+./haptic-midi song.mid                  play a MIDI file (see MIDI files)
 ./haptic-drums --help
 ```
 
@@ -88,6 +89,20 @@ rather than a sub, and "noise" is a pair of random tones re-rolled every few mil
 Each sound is a few lines in `drums.swift`: a closure from the hit's age and velocity to a list of tones,
 plus how long the hit rings. Adding a fourth sound to a voice is one more entry in its table. Or make your
 own in the lab.
+
+## MIDI files
+
+`haptic-midi` plays a Standard MIDI File on the motor: every 4 ms the six loudest sounding notes become
+six sine tones. Bach fits; a piano reduction of Mahler does not.
+
+```sh
+./haptic-midi aria.mid
+./haptic-midi goldberg.mid --speed 1.1 --transpose 12 --from 90
+./haptic-midi goldberg.mid --info          # tracks, tempo, length, how often more than six notes sound
+```
+
+Held notes fade like a plucked string (`--tau` sets how fast); `--bright` adds a second harmonic when
+tones are spare; notes below 100 Hz are folded up an octave. The build makes both binaries.
 
 ## Samples
 
