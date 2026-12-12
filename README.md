@@ -202,6 +202,12 @@ Two phone recordings of `haptic-sweep` on a MacBook Pro (December 2025, an air g
   louder than the note: D3, D#3, E3, F3, F#3, A3 (all to the 322 to 369 Hz modes, which the frame restarts
   ring at full drive) and G#4 (to 363 Hz). The notes above G4 were also quiet, at the room's noise floor,
   so 350 to 600 Hz now gets half drive instead of a third. `haptic-sweep --scale` plays the test.
+- **Longer frames do not rescue the low notes.** D3, F3, A3 and C4 at full drive with frames of 8, 24, 48
+  and 96 ms (always whole periods): the gap between the note and the loudest 260 to 370 Hz mode stayed
+  within 3 dB of itself at every frame length, so the modes are rung by the note, not by the frame
+  restarts. Frames of 50 ms and more also cost the note itself 6 to 10 dB. 8 ms frames stay. Below about
+  230 Hz the motor is not a pitched instrument through the air; it is a click train that rings the plate.
+  `haptic-sweep --frames` plays the test.
 - **Both players now apply a drive curve** from the measurement below: full strength up to 250 Hz, down to
   50% by 350 Hz, 35% from 600 Hz to 1.5 kHz, up to 70% by 2 kHz. `haptic-midi --flat` turns it off for comparison.
 - **Drive level matters, differently in each register** (five tones, each at six drive levels, phone
