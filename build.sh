@@ -3,8 +3,8 @@
 set -e
 cd "$(dirname "$0")"
 arch=$(uname -m)
-for name in drums midi sweep; do
-  out="haptic-$name"
+for name in drums midi sweep analyze-sweep; do
+  out="haptic-$name"; [ "$name" = analyze-sweep ] && out=analyze-sweep
   swiftc -O -target "$arch-apple-macos12" "$name.swift" -o "$out.new"
   codesign -s - -f "$out.new" 2>/dev/null
   mv -f "$out.new" "$out"

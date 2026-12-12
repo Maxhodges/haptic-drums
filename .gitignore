@@ -7,3 +7,7 @@ goldberg/bachcentral/
 haptic-sweep
 haptic-sweep.new
 sweep-schedule.csv
+analyze-sweep
+analyze-sweep.new
+response.csv
+response.svg

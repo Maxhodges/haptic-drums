@@ -9,6 +9,7 @@
 //   options: --seconds <n>       sweep length (default 60)
 //            --from <hz> --to <hz>  sweep range (default 50 to 6000)
 //            --level <0-1>        drive level (default 1)
+//            --refs 20,40,80      reference tones (default 100 … 5000 Hz, thirteen of them)
 //            --fixed              4 ms frames instead of frames synced to the tone's period
 //            --external           a Magic Trackpad
 //            --dry                print the schedule without driving the motor
@@ -108,6 +109,7 @@ func waitUntil(_ t: UInt64) {
 // MARK: - The signal
 
 var seconds = 60.0, lo = 50.0, hi = 6000.0, level: Float = 1, sync = true, dry = false
+var refs: [Double] = [100, 150, 200, 300, 400, 500, 700, 1000, 1500, 2000, 3000, 4000, 5000]
 var args = Array(CommandLine.arguments.dropFirst())
 func num(_ flag: String) -> Double {
     guard let s = args.first, let v = Double(s) else { fail("\(flag) needs a number.") }
@@ -120,10 +122,11 @@ while let a = args.first {
     case "--from": lo = num(a)
     case "--to": hi = num(a)
     case "--level": level = Float(num(a))
+    case "--refs": guard let s = args.first else { fail("--refs needs a list like 20,40,80.") }; refs = s.split(separator: ",").compactMap { Double($0) }; args.removeFirst()
     case "--fixed": sync = false
     case "--external": preferExternal = true
     case "--dry": dry = true
-    case "--help", "-h": print("  haptic-sweep [--seconds 60] [--from 50] [--to 6000] [--level 1] [--fixed] [--external] [--dry]"); exit(0)
+    case "--help", "-h": print("  haptic-sweep [--seconds 60] [--from 50] [--to 6000] [--refs 100,200,...] [--level 1] [--fixed] [--external] [--dry]"); exit(0)
     default: fail("unknown option \(a)")
     }
 }
@@ -172,7 +175,6 @@ while t - sweepStart < seconds {
     if !dry { waitUntil(start + UInt64(t * ticksPerSecond)) }
 }
 mark("sweep ends"); silence(1.5)
-let refs: [Double] = [100, 150, 200, 300, 400, 500, 700, 1000, 1500, 2000, 3000, 4000, 5000]
 for hz in refs { mark(String(format: "%.0f Hz for 1 s", hz)); tone(hz, 1); silence(0.5) }
 mark("3 clicks (sync marks)"); clicks()
 mark("end")
