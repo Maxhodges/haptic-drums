@@ -4,3 +4,6 @@ haptic-midi
 haptic-midi.new
 .DS_Store
 goldberg/bachcentral/
+haptic-sweep
+haptic-sweep.new
+sweep-schedule.csv

@@ -3,10 +3,10 @@
 set -e
 cd "$(dirname "$0")"
 arch=$(uname -m)
-for name in drums midi; do
+for name in drums midi sweep; do
   out="haptic-$name"
   swiftc -O -target "$arch-apple-macos12" "$name.swift" -o "$out.new"
   codesign -s - -f "$out.new" 2>/dev/null
   mv -f "$out.new" "$out"
 done
-echo "built ./haptic-drums and ./haptic-midi. Mute your Mac, then run: ./haptic-drums"
+echo "built ./haptic-drums, ./haptic-midi and ./haptic-sweep. Mute your Mac, then run: ./haptic-drums"

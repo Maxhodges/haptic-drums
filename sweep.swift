@@ -1,0 +1,185 @@
+// haptic-sweep · a measurement signal for a MacBook's Force Touch trackpad motor.
+//
+// Record the trackpad with a microphone while this runs, then compare the recording with the schedule it
+// prints (and writes to sweep-schedule.csv) to get the motor's frequency response: where it is loud, where
+// it resonates, where the band ends. Same mechanism as haptic-drums: the motor is driven through
+// MultitouchSupport, never past its normal maximum.
+//
+//   haptic-sweep                 clicks, a 60 s log sweep 50 Hz → 6 kHz, reference tones, clicks (about 90 s)
+//   options: --seconds <n>       sweep length (default 60)
+//            --from <hz> --to <hz>  sweep range (default 50 to 6000)
+//            --level <0-1>        drive level (default 1)
+//            --fixed              4 ms frames instead of frames synced to the tone's period
+//            --external           a Magic Trackpad
+//            --dry                print the schedule without driving the motor
+
+import Foundation
+import Darwin
+
+// MARK: - The haptic motor (MultitouchSupport, resolved at run time)
+
+let mt = dlopen("/System/Library/PrivateFrameworks/MultitouchSupport.framework/MultitouchSupport", RTLD_NOW)
+func sym<T>(_ name: String, _: T.Type) -> T? {
+    guard let mt, let p = dlsym(mt, name) else { return nil }
+    return unsafeBitCast(p, to: T.self)
+}
+typealias CreateList = @convention(c) () -> Unmanaged<CFArray>?
+typealias GetID = @convention(c) (UnsafeMutableRawPointer, UnsafeMutablePointer<UInt64>) -> Int32
+typealias IsBuiltIn = @convention(c) (UnsafeMutableRawPointer) -> Bool
+typealias ActuatorCreate = @convention(c) (UInt64) -> Unmanaged<CFTypeRef>?
+typealias ActuatorOpen = @convention(c) (CFTypeRef) -> Int32
+typealias ActuatorClose = @convention(c) (CFTypeRef) -> Int32
+typealias ActuationCreate = @convention(c) (CFDictionary, Int32) -> UnsafeMutableRawPointer?
+typealias ActuationPlay = @convention(c) (UnsafeMutableRawPointer, UnsafeMutableRawPointer, UInt32, Float, Float) -> Int32
+
+let createList = sym("MTDeviceCreateList", CreateList.self)
+let getID = sym("MTDeviceGetDeviceID", GetID.self)
+let isBuiltIn = sym("MTDeviceIsBuiltIn", IsBuiltIn.self)
+let actuatorCreate = sym("MTActuatorCreateFromDeviceID", ActuatorCreate.self)
+let actuatorOpen = sym("MTActuatorOpen", ActuatorOpen.self)
+let actuatorClose = sym("MTActuatorClose", ActuatorClose.self)
+let actuationCreate = sym("MTActuationCreateFromDictionary", ActuationCreate.self)
+let actuationPlay = sym("MTActuationActuate", ActuationPlay.self)
+
+var preferExternal = false
+var motor: CFTypeRef?
+var motorPointer: UnsafeMutableRawPointer?
+
+func fail(_ message: String) -> Never {
+    FileHandle.standardError.write("\n  haptic-sweep: \(message)\n\n".data(using: .utf8)!)
+    exit(1)
+}
+
+func openMotor() {
+    guard let createList, let getID, let actuatorCreate, let actuatorOpen, actuationCreate != nil, actuationPlay != nil else {
+        fail("this version of macOS doesn't have the trackpad functions this needs.")
+    }
+    guard let list = createList()?.takeRetainedValue(), CFArrayGetCount(list) > 0 else {
+        fail("no trackpad was found. It needs a Force Touch trackpad: a MacBook from 2015 on, or a Magic Trackpad 2 or newer.")
+    }
+    var devices: [(id: UInt64, builtIn: Bool)] = []
+    for i in 0..<CFArrayGetCount(list) {
+        guard let raw = CFArrayGetValueAtIndex(list, i) else { continue }
+        let dev = UnsafeMutableRawPointer(mutating: raw)
+        var id: UInt64 = 0
+        if getID(dev, &id) == 0 { devices.append((id, isBuiltIn?(dev) ?? false)) }
+    }
+    let order = preferExternal ? devices.filter { !$0.builtIn } : devices.sorted { $0.builtIn && !$1.builtIn }
+    for d in order {
+        if let ref = actuatorCreate(d.id)?.takeRetainedValue(), actuatorOpen(ref) == 0 {
+            motor = ref
+            motorPointer = Unmanaged.passUnretained(ref as AnyObject).toOpaque()
+            return
+        }
+    }
+    fail(preferExternal ? "--external was given, but no external trackpad with a haptic motor was found."
+                        : "found a trackpad, but not one with a haptic motor (Force Touch), so it can't make sound.")
+}
+
+/// Plays tones (Hz, relative strength) together for `ms` at overall `level` (0…1). Strengths are scaled to
+/// add up to 1; the level is clamped, so the motor never goes past its normal maximum.
+func play(_ tones: [(hz: Double, amp: Double)], ms: Double, level: Float) {
+    guard let motorPointer, !tones.isEmpty else { return }
+    let sum = max(tones.reduce(0) { $0 + $1.amp }, 0.0001)
+    let shape: [String: Any] = [
+        "BaseWaveform": ["Type": "Gaussian", "Amplitude": 0.0, "DurationMS": ms],
+        "Tones": tones.map { ["Type": "Sine", "Amplitude": $0.amp / sum, "DurationMS": ms, "DelayMS": 0.0, "FrequencykHz": $0.hz / 1000] },
+    ]
+    guard let act = actuationCreate!(shape as CFDictionary, 0) else { return }
+    _ = actuationPlay!(act, motorPointer, 0, min(1, max(0, level)), 0)
+    Unmanaged<AnyObject>.fromOpaque(act).release()
+}
+
+// MARK: - Clock
+
+var timebase = mach_timebase_info_data_t()
+mach_timebase_info(&timebase)
+let ticksPerSecond = 1e9 * Double(timebase.denom) / Double(timebase.numer)
+func waitUntil(_ t: UInt64) {
+    let margin = UInt64(0.0015 * ticksPerSecond)
+    while true {
+        let n = mach_absolute_time()
+        if n >= t { return }
+        if t - n > margin { usleep(useconds_t(Double(t - n - margin) / ticksPerSecond * 1e6)) }
+    }
+}
+
+// MARK: - Standard MIDI File
+// MARK: - The signal
+
+var seconds = 60.0, lo = 50.0, hi = 6000.0, level: Float = 1, sync = true, dry = false
+var args = Array(CommandLine.arguments.dropFirst())
+func num(_ flag: String) -> Double {
+    guard let s = args.first, let v = Double(s) else { fail("\(flag) needs a number.") }
+    args.removeFirst(); return v
+}
+while let a = args.first {
+    args.removeFirst()
+    switch a {
+    case "--seconds": seconds = num(a)
+    case "--from": lo = num(a)
+    case "--to": hi = num(a)
+    case "--level": level = Float(num(a))
+    case "--fixed": sync = false
+    case "--external": preferExternal = true
+    case "--dry": dry = true
+    case "--help", "-h": print("  haptic-sweep [--seconds 60] [--from 50] [--to 6000] [--level 1] [--fixed] [--external] [--dry]"); exit(0)
+    default: fail("unknown option \(a)")
+    }
+}
+guard seconds >= 5, lo >= 10, hi > lo, hi <= 20000 else { fail("sweep: at least 5 s, from 10 Hz up to 20 kHz.") }
+
+if !dry { openMotor() }
+signal(SIGINT) { _ in play([], ms: 1, level: 0); print("\n"); exit(0) }
+
+let start = mach_absolute_time()
+var t = 0.0
+var schedule: [(t: Double, what: String)] = []
+func now() -> Double { Double(mach_absolute_time() - start) / ticksPerSecond }
+func mark(_ what: String) {
+    schedule.append((t, what))
+    print(String(format: "  %6.2f s  %@", t, what)); fflush(stdout)
+}
+/// Plays one frequency for `dur` seconds in frames of about 4 ms (a whole number of periods unless --fixed).
+func tone(_ hz: Double, _ dur: Double, amp: Float = level) {
+    let end = t + dur
+    while t < end {
+        var frame = 0.004
+        if sync { let p = 1 / hz; frame = max(1, (0.004 / p).rounded()) * p }
+        if !dry { play([(hz, 1)], ms: frame * 1000, level: amp) }
+        t += frame
+        if !dry { waitUntil(start + UInt64(t * ticksPerSecond)) }
+    }
+}
+func silence(_ dur: Double) {
+    t += dur
+    if !dry { waitUntil(start + UInt64(t * ticksPerSecond)) }
+}
+func clicks() {
+    for _ in 0..<3 { tone(1000, 0.012); silence(0.238) }
+}
+
+mark("3 clicks (sync marks)"); clicks(); silence(1.25)
+mark(String(format: "sweep starts: %.0f Hz → %.0f Hz over %.0f s, logarithmic", lo, hi, seconds))
+let sweepStart = t
+let octaves = log2(hi / lo)
+while t - sweepStart < seconds {
+    let hz = lo * pow(2, octaves * (t - sweepStart) / seconds)
+    var frame = 0.004
+    if sync { let p = 1 / hz; frame = max(1, (0.004 / p).rounded()) * p }
+    if !dry { play([(hz, 1)], ms: frame * 1000, level: level) }
+    t += frame
+    if !dry { waitUntil(start + UInt64(t * ticksPerSecond)) }
+}
+mark("sweep ends"); silence(1.5)
+let refs: [Double] = [100, 150, 200, 300, 400, 500, 700, 1000, 1500, 2000, 3000, 4000, 5000]
+for hz in refs { mark(String(format: "%.0f Hz for 1 s", hz)); tone(hz, 1); silence(0.5) }
+mark("3 clicks (sync marks)"); clicks()
+mark("end")
+if !dry { play([], ms: 1, level: 0) }
+
+let csv = "seconds,event\n" + schedule.map { String(format: "%.3f,%@", $0.t, $0.what) }.joined(separator: "\n") + "\n"
+let path = "sweep-schedule.csv"
+try? csv.write(toFile: path, atomically: true, encoding: .utf8)
+print("\n  schedule written to \(path). The sweep's frequency at time x seconds after it starts is")
+print(String(format: "  %.0f × 2^(%.3f × x / %.0f) Hz.\n", lo, octaves, seconds))
