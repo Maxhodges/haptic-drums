@@ -285,16 +285,19 @@ let noteMap: [Int: Double] = [55: 1, 56: 1, 57: 0, 58: 1, 59: 1, 60: 1, 61: 1, 6
 let outMap: [Int: (send: Double, clean: Bool)] = [61: (246.9, true), 63: (261.6, false), 64: (185.0, true),
     65: (349.2, true), 66: (370.0, true), 69: (440.0, false), 70: (466.2, false), 73: (493.9, false), 74: (523.3, false)]
 if map {
+    var prev = 66
     for i in song.notes.indices {
-        var k = song.notes[i].play + transpose
-        while k < 61 { k += 12 }
-        while k > 74 { k -= 12 }
-        // nearest producible note; ties go to a clean one, then downward
+        let k = song.notes[i].play + transpose
+        // the producible note nearest the wanted pitch class (any octave), ties to a clean one, and among
+        // equals the one closest to the previous note so a tune keeps its shape
         var best: (key: Int, cost: Double)? = nil
         for (ok, v) in outMap {
-            let cost = Double(abs(ok - k)) + (v.clean ? 0 : 0.3) + (ok > k ? 0.1 : 0)
+            var d = Double.infinity
+            for shift in stride(from: -48, through: 48, by: 12) { d = min(d, Double(abs(ok - (k + shift)))) }
+            let cost = d + (v.clean ? 0 : 0.3) + 0.02 * Double(abs(ok - prev))
             if best == nil || cost < best!.cost { best = (ok, cost) }
         }
+        prev = best!.key
         song.notes[i].play = best!.key - transpose
         song.notes[i].sendHz = outMap[best!.key]!.send
     }
