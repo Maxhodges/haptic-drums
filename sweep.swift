@@ -6,7 +6,7 @@
 // MultitouchSupport, never past its normal maximum.
 //
 //   haptic-sweep                 clicks, a 60 s log sweep 50 Hz → 6 kHz, reference tones, clicks (about 90 s)
-//   haptic-sweep --impulse       clicks, ten single clicks a second apart (the plate rings every mode at once),
+//   haptic-sweep --impulse       clicks, ten single 6 ms bursts a second apart (the plate rings every mode at once),
 //                                then held tones in 10 Hz steps across 150-450 Hz and 950-1150 Hz (about 60 s)
 //   options: --seconds <n>       sweep length (default 60)
 //            --from <hz> --to <hz>  sweep range (default 50 to 6000)
@@ -170,20 +170,13 @@ func silence(_ dur: Double) {
 func clicks() {
     for _ in 0..<3 { tone(1000, 0.012); silence(0.238) }
 }
-/// One Force Touch style click: the Gaussian base waveform on its own, 2 ms, full strength.
-func impulseClick() {
-    if !dry, let motorPointer {
-        let shape: [String: Any] = ["BaseWaveform": ["Type": "Gaussian", "Amplitude": 1.0, "DurationMS": 2.0], "Tones": []]
-        if let act = actuationCreate!(shape as CFDictionary, 0) {
-            _ = actuationPlay!(act, motorPointer, 0, level, 0)
-            Unmanaged<AnyObject>.fromOpaque(act).release()
-        }
-    }
-}
+/// One short burst, 6 ms of 1 kHz: the Gaussian base waveform on its own turned out to make no sound,
+/// while a tone burst this short is as good as a click for ringing the plate.
+func impulseClick() { tone(1000, 0.006) }
 
 if impulse {
     mark("3 clicks (sync marks)"); clicks(); silence(1.25)
-    mark("10 single clicks, 1 s apart: the impulse response")
+    mark("10 single 6 ms bursts, 1 s apart: the impulse response")
     for _ in 0..<10 { impulseClick(); silence(1.0) }
     silence(0.5)
     mark("held tones 150 → 450 Hz in 10 Hz steps, 0.4 s each")
