@@ -8,6 +8,8 @@
 //   haptic-sweep                 clicks, a 60 s log sweep 50 Hz → 6 kHz, reference tones, clicks (about 90 s)
 //   haptic-sweep --impulse       clicks, ten single 6 ms bursts a second apart (the plate rings every mode at once),
 //                                then held tones in 10 Hz steps across 150-450 Hz and 950-1150 Hz (about 60 s)
+//   haptic-sweep --levels        clicks, then 150, 220, 400, 1000 and 2000 Hz, each at 10, 20, 35, 50, 70 and
+//                                100% drive, 0.5 s a tone: does a softer drive give a cleaner tone? (about 30 s)
 //   options: --seconds <n>       sweep length (default 60)
 //            --from <hz> --to <hz>  sweep range (default 50 to 6000)
 //            --level <0-1>        drive level (default 1)
@@ -110,7 +112,7 @@ func waitUntil(_ t: UInt64) {
 // MARK: - Standard MIDI File
 // MARK: - The signal
 
-var seconds = 60.0, lo = 50.0, hi = 6000.0, level: Float = 1, sync = true, dry = false, impulse = false
+var seconds = 60.0, lo = 50.0, hi = 6000.0, level: Float = 1, sync = true, dry = false, impulse = false, levels = false
 var refs: [Double] = [100, 150, 200, 300, 400, 500, 700, 1000, 1500, 2000, 3000, 4000, 5000]
 var args = Array(CommandLine.arguments.dropFirst())
 func num(_ flag: String) -> Double {
@@ -126,6 +128,7 @@ while let a = args.first {
     case "--level": level = Float(num(a))
     case "--refs": guard let s = args.first else { fail("--refs needs a list like 20,40,80.") }; refs = s.split(separator: ",").compactMap { Double($0) }; args.removeFirst()
     case "--impulse": impulse = true
+    case "--levels": levels = true
     case "--fixed": sync = false
     case "--external": preferExternal = true
     case "--dry": dry = true
@@ -173,6 +176,23 @@ func clicks() {
 /// One short burst, 6 ms of 1 kHz: the Gaussian base waveform on its own turned out to make no sound,
 /// while a tone burst this short is as good as a click for ringing the plate.
 func impulseClick() { tone(1000, 0.006) }
+
+if levels {
+    mark("3 clicks (sync marks)"); clicks(); silence(1.25)
+    let drives: [Float] = [0.1, 0.2, 0.35, 0.5, 0.7, 1.0]
+    for hz in [150.0, 220.0, 400.0, 1000.0, 2000.0] {
+        mark(String(format: "%.0f Hz at %@%% drive, 0.5 s each", hz, drives.map { String(Int($0 * 100)) }.joined(separator: ", ")))
+        for d in drives { tone(hz, 0.5, amp: d); silence(0.25) }
+        silence(0.5)
+    }
+    mark("3 clicks (sync marks)"); clicks()
+    mark("end")
+    if !dry { play([], ms: 1, level: 0) }
+    let csv = "seconds,event\n" + schedule.map { String(format: "%.3f,%@", $0.t, $0.what) }.joined(separator: "\n") + "\n"
+    try? csv.write(toFile: "levels-schedule.csv", atomically: true, encoding: .utf8)
+    print("\n  schedule written to levels-schedule.csv\n")
+    exit(0)
+}
 
 if impulse {
     mark("3 clicks (sync marks)"); clicks(); silence(1.25)
