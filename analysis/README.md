@@ -8,6 +8,10 @@ Build each with `swiftc -O name.swift -o name`.
 - `tones.swift`: reads lines of `hz t0 t1` from stdin and, for each window, reports the level at hz, at 2hz and
   3hz, the total, and the loudest thing elsewhere in the spectrum. Used with the note log that
   `haptic-midi --clicks` writes (clip-notes.csv) to check a clip note by note.
+- `clipcheck.py`: `python3 -I clipcheck.py clip.wav clip-notes.csv env.csv <first click seconds>`; needs
+  `tones` built in the working directory and a 5 ms energy envelope CSV (t,dB). Reconstructs the notes the
+  player sent (with the --voices rule), finds each one's onset in the recording, and reports its level, its
+  second harmonic, the loudest other thing, and how much of the previous note is still ringing.
 - `ringdown.swift`: finds short bursts and averages the spectrum of the decay after them: the plate's modes
   and how long each rings (T60). Burst times can be given on the command line.
 

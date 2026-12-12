@@ -191,7 +191,11 @@ Two phone recordings of `haptic-sweep` on a MacBook Pro (December 2025, an air g
   1418, 1541, 1635, 1945 Hz) and is 13 to 37 dB louder than the note itself, which is also 20 dB quieter
   than notes under 450 Hz. Under 450 Hz the note wins only when it sits on a mode: G4 (392 Hz, on the 387
   mode) and D4 were clean, while A4, E4, F#4 and A3 lost to the 387 and 311 Hz modes by 3 to 19 dB.
-  Timing fixes cannot help this; choosing the register and the notes can.
+  Timing fixes cannot help this; choosing the register and the notes can. The same clip an octave down
+  (melody at 110 to 494 Hz) was heard as the note in 19 of 38 cases and the notes came out 15 dB louder on
+  average; what still fails is notes under 200 Hz (A2, D3, E3, A3 lose to a mode near 223 to 275 Hz by 7 to
+  16 dB) and G4 and A4, which lose to modes near 1113 and 1266 Hz. The clean notes were F#3 to F#4, 185 to
+  370 Hz. `analysis/clipcheck.py` makes this table from a recording and the clip's note log.
 - **Both players now apply a drive curve** from the measurement below: full strength up to 250 Hz, down to
   35% by 350 Hz, flat to 1.5 kHz, up to 70% by 2 kHz. `haptic-midi --flat` turns it off for comparison.
 - **Drive level matters, differently in each register** (five tones, each at six drive levels, phone
