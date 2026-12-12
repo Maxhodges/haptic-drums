@@ -101,7 +101,7 @@ six sine tones. Bach fits; a piano reduction of Mahler does not.
 ./haptic-midi goldberg.mid --info          # tracks, tempo, length, how often more than six notes sound
 ```
 
-Held notes fade like a plucked string (`--tau` sets how fast); `--bright` adds a second harmonic when
+The repository includes the complete Goldberg Variations, see `goldberg/`. Held notes fade like a plucked string (`--tau` sets how fast); `--bright` adds a second harmonic when
 tones are spare; notes below 100 Hz are folded up an octave. The build makes both binaries.
 
 ## Samples

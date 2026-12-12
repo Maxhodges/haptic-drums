@@ -113,7 +113,7 @@ func waitUntil(_ t: UInt64) {
 // MARK: - Standard MIDI File
 
 struct Note { var key: Int; var vel: Double; var on: Double; var off: Double; var track: Int }
-struct Song { var notes: [Note]; var tracks: [String]; var tempos: [(at: Double, bpm: Double)]; var division: Int; var length: Double }
+struct Song { var notes: [Note]; var tracks: [String]; var tempos: [(at: Double, bpm: Double)]; var markers: [(at: Double, name: String)]; var division: Int; var length: Double }
 
 struct Reader {
     let d: [UInt8]; var i = 0
@@ -155,6 +155,7 @@ func readMIDI(_ path: String) throws -> Song {
             if status == 0xff {
                 let type = tr.u8(), n = tr.vlq(), body = tr.bytes(n)
                 if type == 0x51, body.count == 3 { events.append(Ev(tick: tick, track: t, status: 0xff, a: 0x51, b: 0, meta: body)) }
+                if type == 0x06 { events.append(Ev(tick: tick, track: t, status: 0xff, a: 0x06, b: 0, meta: body)) }
                 if type == 0x03, name.isEmpty { name = String(decoding: body, as: UTF8.self) }
                 if type == 0x2f { break }
                 continue
@@ -172,11 +173,13 @@ func readMIDI(_ path: String) throws -> Song {
     // Pass 2: ticks → seconds through the tempo map, pairing note-ons with note-offs.
     var secPerTick = 0.5 / Double(division), lastTick = 0, time = 0.0
     var tempos: [(at: Double, bpm: Double)] = [(0, 120)]
+    var markers: [(at: Double, name: String)] = []
     var open: [Int: Note] = [:]
     var notes: [Note] = []
     for e in events {
         time += Double(e.tick - lastTick) * secPerTick
         lastTick = e.tick
+        if e.status == 0xff && e.a == 0x06 { markers.append((time, String(decoding: e.meta, as: UTF8.self))); continue }
         if e.status == 0xff {
             let us = Int(e.meta[0]) << 16 | Int(e.meta[1]) << 8 | Int(e.meta[2])
             secPerTick = Double(us) / 1e6 / Double(division)
@@ -193,7 +196,7 @@ func readMIDI(_ path: String) throws -> Song {
     }
     for var n in open.values { n.off = time; notes.append(n) }
     notes.sort { $0.on < $1.on }
-    return Song(notes: notes, tracks: names, tempos: tempos, division: division, length: time)
+    return Song(notes: notes, tracks: names, tempos: tempos, markers: markers, division: division, length: time)
 }
 
 // MARK: - Playing
@@ -255,6 +258,9 @@ if info || dry {
         let n = song.notes.filter { $0.track == i }.count
         if n > 0 { print("  track \(i + 1): \(name), \(n) notes") }
     }
+    if !song.markers.isEmpty {
+        print("  \(song.markers.count) markers: " + song.markers.map { "\(fmt($0.at / speed)) \($0.name)" }.joined(separator: "; "))
+    }
     // Polyphony: how often more than six notes sound at once (those frames lose their quietest notes).
     var maxPoly = 0, over = 0, frames = 0
     var t = 0.0
@@ -303,7 +309,8 @@ while t < song.length + 0.5 {
     frameCount += 1
     if frameCount % 25 == 0 {
         let names = live.filter { t <= $0.off }.map { noteName($0.key + transpose) }.sorted()
-        let line = "  \(fmt(t / speed)) / \(fmt(lengthAtSpeed))   \(names.joined(separator: " "))"
+        let marker = song.markers.last { $0.at <= t }?.name ?? ""
+        let line = "  \(fmt(t / speed)) / \(fmt(lengthAtSpeed))   \(marker.padding(toLength: 34, withPad: " ", startingAt: 0))  \(names.joined(separator: " "))"
         if line != lastLine { print("\r\u{1b}[K" + line, terminator: ""); fflush(stdout); lastLine = line }
     }
     t += hop * speed
