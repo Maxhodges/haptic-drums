@@ -183,6 +183,20 @@ Two phone recordings of `haptic-sweep` on a MacBook Pro (December 2025, an air g
   train that rings the 220 Hz mode. The fundamental is felt through the glass, not heard.
 - **Above about 5 kHz** the output collapses to a buzz near 385 Hz, which is the rate at which the
   motor calls go through. The firmware may also quantise frequency up there; a finer test is needed.
+- **Drive level matters, differently in each register** (five tones, each at six drive levels, phone
+  recording). At 400 Hz full drive is badly distorted: the 2nd harmonic ends up 14 dB above the note and
+  the 850 Hz mode 21 dB above it, while at 20 to 35% drive the note is the loudest thing by a margin.
+  At 1 kHz the 2nd harmonic sits 9 dB above the note at every level (the plate radiates 2 kHz far better
+  than 1 kHz) and full drive only compresses. At 2 kHz the note dominates at every level; 70% is the
+  sweet spot. Below 300 Hz the opposite holds: at 220 Hz the motor barely moves until 50% drive and what
+  is heard is the 387 Hz mode rung by the frame restarts, and at 150 Hz no level makes the note the
+  loudest thing. So: low notes need full drive, notes from 300 Hz to 1.5 kHz want about a third, high
+  notes about two thirds.
+- **The firmware quantises frequency** near 1 kHz in steps of about 40 Hz (4%, two thirds of a semitone):
+  commanded 1050, 1060, 1070 and 1080 Hz all came out at 1038 Hz, 1090 to 1130 at 1079, then 1120.
+- **Plate modes and their ring**, from the decay after a short burst: strongest near 1945, 1055, 328, 1688,
+  1172, 1547, 1312, 2977, 844 and 2320 Hz, each taking 0.4 to 0.7 s to fade by 60 dB. A note on a mode
+  rings into the next note.
 - **One motor call takes 3.75 ms, and about one in ten takes 9 ms**, regardless of frequency or frame
   length. Creating the actuation is free; `MTActuationActuate` is the cost. Frames of 4 ms therefore
   cannot keep time (the sweep ran 10 to 20% slow), frames of 10 ms can. A 4 ms frame at 100 Hz, shorter
