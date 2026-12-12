@@ -129,7 +129,7 @@ let firstIn = idx.first { dbS[$0] >= peak - 10 }, lastIn = idx.last { dbS[$0] >=
 // A bump is a local maximum that stands at least 3 dB above the lowest point within a third of an octave
 // on each side.
 var bumps: [(hz: Double, db: Float)] = []
-let w = 40
+let w = max(5, Int(Double(dbS.count) / octaves / 3))      // a third of an octave in samples
 for i in w..<(dbS.count - w) where dbS[i] >= peak - 25 && dbS[i] == dbS[(i - w)...(i + w)].max() {
     let left = dbS[(i - w)..<i].min()!, right = dbS[(i + 1)...(i + w)].min()!
     if dbS[i] - max(left, right) >= 3 { bumps.append((points[i].hz, dbS[i])) }
