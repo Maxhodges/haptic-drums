@@ -1,8 +1,9 @@
 // haptic-midi · plays a Standard MIDI File on a MacBook's Force Touch trackpad.
 //
 // Same mechanism as haptic-drums and nospeaker: the trackpad's haptic motor, driven through MultitouchSupport
-// (a private macOS framework). Every 4 ms the six loudest sounding notes become six sine tones in one
-// actuation. Mute your Mac: everything you hear comes from the trackpad. The motor is never driven past its
+// (a private macOS framework). Every 8 ms the six loudest sounding notes become six sine tones in one
+// actuation, each scaled by a drive curve measured from the motor (full strength in the bass, a third in the
+// middle, two thirds on top). Mute your Mac: everything you hear comes from the trackpad. The motor is never driven past its
 // normal maximum.
 //
 //   haptic-midi aria.mid
@@ -12,8 +13,9 @@
 //            --from <s>       start this many seconds in
 //            --tau <s>        how long a held note takes to fade to a third (default 0.9: harpsichord-ish)
 //            --bright         add a second harmonic to notes when there are spare tones
-//            --fixed          4 ms frames. By default each frame lasts a whole number of periods of the loudest
-//                             note (about 4 ms), so that note restarts at a zero crossing and stays clean.
+//            --fixed          8 ms frames. By default each frame lasts a whole number of periods of the loudest
+//                             note (about 8 ms), so that note restarts at a zero crossing and stays clean.
+//            --flat           drive every note at full strength (no drive curve), for comparison
 //            --gain <x>       overall level (default 1)
 //            --external       play through a Magic Trackpad
 //            --dry            parse and schedule, but don't open the motor (prints a summary)
@@ -82,6 +84,22 @@ func openMotor() {
     }
     fail(preferExternal ? "--external was given, but no external trackpad with a haptic motor was found."
                         : "found a trackpad, but not one with a haptic motor (Force Touch), so it can't make sound.")
+}
+
+
+/// Drive curve, from recordings of single tones at six drive levels: below 300 Hz the motor needs everything
+/// it has (at 220 Hz it barely moves until half drive), from 300 Hz to 1.5 kHz full drive is badly distorted
+/// (at 400 Hz the second harmonic ends up 14 dB above the note) and a third of it is clean, and above that
+/// about two thirds is the sweet spot. Straight lines in log frequency between those points.
+func drive(_ hz: Double) -> Double {
+    let pts: [(Double, Double)] = [(250, 1.0), (350, 0.35), (1500, 0.35), (2000, 0.7), (4000, 0.7)]
+    if hz <= pts[0].0 { return pts[0].1 }
+    for i in 1..<pts.count where hz <= pts[i].0 {
+        let (a, b) = (pts[i - 1], pts[i])
+        let x = (log(hz) - log(a.0)) / (log(b.0) - log(a.0))
+        return a.1 + (b.1 - a.1) * x
+    }
+    return pts.last!.1
 }
 
 /// Plays tones (Hz, relative strength) together for `ms` at overall `level` (0…1). Strengths are scaled to
@@ -203,7 +221,7 @@ func readMIDI(_ path: String) throws -> Song {
 
 // MARK: - Playing
 
-var speed = 1.0, transpose = 0, from = 0.0, tau = 0.9, bright = false, gain = 1.0, dry = false, info = false, sync = true
+var speed = 1.0, transpose = 0, from = 0.0, tau = 0.9, bright = false, gain = 1.0, dry = false, info = false, sync = true, flat = false
 var path: String?
 var args = Array(CommandLine.arguments.dropFirst())
 func num(_ flag: String) -> Double {
@@ -220,6 +238,7 @@ while let a = args.first {
     case "--gain": gain = num(a)
     case "--bright": bright = true
     case "--fixed": sync = false
+    case "--flat": flat = true
     case "--external": preferExternal = true
     case "--dry": dry = true
     case "--info": info = true
@@ -227,7 +246,7 @@ while let a = args.first {
         print("""
           haptic-midi <file.mid>  plays a MIDI file on the trackpad's haptic motor. Mute your Mac first.
           options: --speed <x>  --transpose <semitones>  --from <seconds>  --tau <seconds>  --bright
-                   --fixed (4 ms frames instead of frames synced to the loudest note)  --gain <x>
+                   --fixed (8 ms frames instead of frames synced to the loudest note)  --flat  --gain <x>
                    --external  --dry  --info
         """); exit(0)
     default: if a.hasPrefix("-") { fail("unknown option \(a)") } else { path = a }
@@ -281,7 +300,7 @@ if !dry { openMotor() }
 signal(SIGINT) { _ in play([], ms: 1, level: 0); print("\n"); exit(0) }
 signal(SIGTERM) { _ in exit(0) }
 
-let hop = 0.004
+let hop = 0.008
 let start = mach_absolute_time()
 var t = from
 var next = 0                       // index of the first note not yet started
@@ -298,7 +317,8 @@ while t < song.length + 0.5 {
         var a = n.vel * exp(-age / tau)
         if t > n.off { a *= exp(-(t - n.off) / 0.04) }
         if a < 0.004 { return true }
-        tones.append((hz(n.key), a))
+        let f = hz(n.key)
+        tones.append((f, flat ? a : a * drive(f)))
         return false
     }
     tones.sort { $0.amp > $1.amp }
@@ -309,7 +329,7 @@ while t < song.length + 0.5 {
     }
     peakTones = max(peakTones, picked.count)
     let level = Float(min(1, picked.reduce(0) { $0 + $1.amp } * gain))
-    // Frame length: about 4 ms, but by default a whole number of periods of the loudest tone, so restarting
+    // Frame length: about 8 ms (a motor call takes 4 ms, so 4 ms frames fall behind), but by default a whole number of periods of the loudest tone, so restarting
     // the sines each frame doesn't put a 250 Hz buzz under it.
     var frame = hop
     if sync, let top = picked.first { let period = 1 / top.hz; frame = max(1, (hop / period).rounded()) * period }

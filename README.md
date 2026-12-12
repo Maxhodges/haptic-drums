@@ -92,7 +92,7 @@ own in the lab.
 
 ## MIDI files
 
-`haptic-midi` plays a Standard MIDI File on the motor: every 4 ms the six loudest sounding notes become
+`haptic-midi` plays a Standard MIDI File on the motor: every 8 ms the six loudest sounding notes become
 six sine tones. Bach fits; a piano reduction of Mahler does not.
 
 ```sh
@@ -183,6 +183,8 @@ Two phone recordings of `haptic-sweep` on a MacBook Pro (December 2025, an air g
   train that rings the 220 Hz mode. The fundamental is felt through the glass, not heard.
 - **Above about 5 kHz** the output collapses to a buzz near 385 Hz, which is the rate at which the
   motor calls go through. The firmware may also quantise frequency up there; a finer test is needed.
+- **Both players now apply a drive curve** from the measurement below: full strength up to 250 Hz, down to
+  35% by 350 Hz, flat to 1.5 kHz, up to 70% by 2 kHz. `haptic-midi --flat` turns it off for comparison.
 - **Drive level matters, differently in each register** (five tones, each at six drive levels, phone
   recording). At 400 Hz full drive is badly distorted: the 2nd harmonic ends up 14 dB above the note and
   the 850 Hz mode 21 dB above it, while at 20 to 35% drive the note is the loudest thing by a margin.
@@ -207,7 +209,7 @@ Two phone recordings of `haptic-sweep` on a MacBook Pro (December 2025, an air g
 
 The trackpad's motor is driven directly through MultitouchSupport, a private macOS framework, the way
 [nospeaker](https://github.com/os6/nospeaker) does it; the motor driver here is taken from that project.
-Every 4 ms (or sooner, to land the next step exactly on the grid) the sequencer mixes the tones of every
+Every 8 ms (or sooner, to land the next step exactly on the grid) the sequencer mixes the tones of every
 drum still ringing into one actuation, up to six tones at a time, and sends it to the motor. Tempo changes
 take effect on the next step, so turning the knob while it plays never skips.
 

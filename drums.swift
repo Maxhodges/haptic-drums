@@ -90,6 +90,22 @@ func openMotor() {
                         : "found a trackpad, but not one with a haptic motor (Force Touch), so it can't make sound.")
 }
 
+
+/// Drive curve, from recordings of single tones at six drive levels: below 300 Hz the motor needs everything
+/// it has (at 220 Hz it barely moves until half drive), from 300 Hz to 1.5 kHz full drive is badly distorted
+/// (at 400 Hz the second harmonic ends up 14 dB above the note) and a third of it is clean, and above that
+/// about two thirds is the sweet spot. Straight lines in log frequency between those points.
+func drive(_ hz: Double) -> Double {
+    let pts: [(Double, Double)] = [(250, 1.0), (350, 0.35), (1500, 0.35), (2000, 0.7), (4000, 0.7)]
+    if hz <= pts[0].0 { return pts[0].1 }
+    for i in 1..<pts.count where hz <= pts[i].0 {
+        let (a, b) = (pts[i - 1], pts[i])
+        let x = (log(hz) - log(a.0)) / (log(b.0) - log(a.0))
+        return a.1 + (b.1 - a.1) * x
+    }
+    return pts.last!.1
+}
+
 /// Plays tones (Hz, relative strength) together for `ms` at overall `level` (0…1). Strengths are scaled to
 /// add up to 1; the level is clamped, so the motor never goes past its normal maximum.
 func play(_ tones: [(hz: Double, amp: Double)], ms: Double, level: Float) {
@@ -577,12 +593,13 @@ func audioLoop() {
         ringing.removeAll { t - $0.t > $0.sound.ring }
         var mix: Tones = []
         for h in ringing { mix += tones(h, age: t - h.t) }
-        var frame = 0.004                   // retrigger every 4 ms, or sooner to land the next step on time
+        var frame = 0.008                   // retrigger every 8 ms, or sooner to land the next step on time
         if playing {
             for i in 0..<n { let dt = nextAt[i] - t; if dt > 0.0035, dt < frame { frame = dt } }
             let dt = beatNextAt - t
             if dt > 0.0035, dt < frame { frame = dt }
         }
+        for i in mix.indices { mix[i].amp *= drive(mix[i].hz) }   // the measured drive curve, per tone
         mix.sort { $0.amp > $1.amp }
         let use = Array(mix.prefix(6))
         let total = use.reduce(0) { $0 + $1.amp }
