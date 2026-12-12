@@ -17,3 +17,5 @@ Build each with `swiftc -O name.swift -o name`.
 
 The sync clicks (three 12 ms bursts of 1 kHz, 250 ms apart) come out of the plate as a ~1945 Hz ring, so look
 for three evenly spaced spikes there, not at 1 kHz.
+- `pitchout.swift`: reads `t0 t1` windows from stdin and lists the three strongest spectral peaks between 120
+  and 1200 Hz in each, the raw material for `outmap.csv` (what the plate produced for each command).

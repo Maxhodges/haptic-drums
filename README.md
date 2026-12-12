@@ -196,6 +196,14 @@ Two phone recordings of `haptic-sweep` on a MacBook Pro (December 2025, an air g
   average; what still fails is notes under 200 Hz (A2, D3, E3, A3 lose to a mode near 223 to 275 Hz by 7 to
   16 dB) and G4 and A4, which lose to modes near 1113 and 1266 Hz. The clean notes were F#3 to F#4, 185 to
   370 Hz. `analysis/clipcheck.py` makes this table from a recording and the clip's note log.
+- **The plate's own scale, measured the other way round** (what pitch actually came out for each command in
+  the chromatic scale recording, `analysis/pitchout.swift`, inverted into `analysis/outmap.csv`): the plate
+  can be made to produce C#4, E4, F4 and F#4 cleanly and D#4, A4, A#4, C#5 and D5 marginally, nothing else
+  between D3 and C5. The command that produces a note is often not the note: its E4 (333 Hz) comes out
+  loudest and purest when F#3 (185 Hz) is commanded at full drive, and its C#4 (280 Hz) when B3 is. Every
+  command from D3 to A3 produces E4, F4 or F#4. `haptic-midi --map` plays in this scale: each wanted note
+  becomes the nearest producible one, keeping the tune's shape, and the command sent is the one that
+  produced it.
 - **`haptic-midi --fit`** moves every note by octaves into G3 to C5 and picks, from the note map below, the
   octave that plays best, preferring to stay in the octave the previous note chose so phrases keep their
   shape. For the Aria's melody that means an octave down with A3, E3 and D3 folded back up.
