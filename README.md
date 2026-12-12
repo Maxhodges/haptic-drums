@@ -196,7 +196,14 @@ Two phone recordings of `haptic-sweep` on a MacBook Pro (December 2025, an air g
   average; what still fails is notes under 200 Hz (A2, D3, E3, A3 lose to a mode near 223 to 275 Hz by 7 to
   16 dB) and G4 and A4, which lose to modes near 1113 and 1266 Hz. The clean notes were F#3 to F#4, 185 to
   370 Hz. `analysis/clipcheck.py` makes this table from a recording and the clip's note log.
-- **The plate's own scale, measured the other way round** (what pitch actually came out for each command in
+- **60% drive, not full, for the low notes** (the chromatic scale again, every note at a flat 60%, pitch judged
+  by harmonic spacing rather than the loudest peak, octave errors forgiven as the ear forgives them): 21 of 23
+  notes at the right pitch, against 10 of 23 with full drive below C4. Only D#3 and B4 still come out as other
+  notes. Full drive was ringing the 320 to 370 Hz modes over everything below C4; at 60% the note itself or its
+  octave is the loudest thing for E3, F3, F#3, A3, A#3, B3, C4. The drive curve in all three programs is now
+  60% up to 600 Hz. `analysis/periodpitch.swift` is the harmonic-spacing pitch estimator.
+- **The plate's own scale, measured the other way round** (superseded by the 60% result above; that map was
+  made from the full-drive scale) (what pitch actually came out for each command in
   the chromatic scale recording, `analysis/pitchout.swift`, inverted into `analysis/outmap.csv`): the plate
   can be made to produce C#4, E4, F4 and F#4 cleanly and D#4, A4, A#4, C#5 and D5 marginally, nothing else
   between D3 and C5. The command that produces a note is often not the note: its E4 (333 Hz) comes out
@@ -219,8 +226,8 @@ Two phone recordings of `haptic-sweep` on a MacBook Pro (December 2025, an air g
   restarts. Frames of 50 ms and more also cost the note itself 6 to 10 dB. 8 ms frames stay. Below about
   230 Hz the motor is not a pitched instrument through the air; it is a click train that rings the plate.
   `haptic-sweep --frames` plays the test.
-- **Both players now apply a drive curve** from the measurement below: full strength up to 250 Hz, down to
-  50% by 350 Hz, 35% from 600 Hz to 1.5 kHz, up to 70% by 2 kHz. `haptic-midi --flat` turns it off for comparison.
+- **Both players now apply a drive curve** from the measurement below: 60% up to 600 Hz, 35% from
+  600 Hz to 1.5 kHz, up to 70% by 2 kHz. `haptic-midi --flat` turns it off for comparison.
 - **Drive level matters, differently in each register** (five tones, each at six drive levels, phone
   recording). At 400 Hz full drive is badly distorted: the 2nd harmonic ends up 14 dB above the note and
   the 850 Hz mode 21 dB above it, while at 20 to 35% drive the note is the loudest thing by a margin.
