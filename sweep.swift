@@ -14,6 +14,7 @@
 //   haptic-sweep --scale         clicks, then every semitone from D3 (147 Hz) to C5 (523 Hz), 0.75 s each with a
 //                                0.25 s gap, through the players' drive curve: which notes come out as themselves?
 //                                --hold <s> sets the note length (1.5 or 2 to judge by ear; the gap grows with it)
+//                                --compare plays each note on the Mac's speaker first (unmute it), then the trackpad
 //   haptic-sweep --levels        clicks, then 150, 220, 400, 1000 and 2000 Hz, each at 10, 20, 35, 50, 70 and
 //                                100% drive, 0.5 s a tone: does a softer drive give a cleaner tone? (about 30 s)
 //   options: --seconds <n>       sweep length (default 60)
@@ -118,7 +119,7 @@ func waitUntil(_ t: UInt64) {
 // MARK: - Standard MIDI File
 // MARK: - The signal
 
-var seconds = 60.0, lo = 50.0, hi = 6000.0, level: Float = 1, sync = true, dry = false, impulse = false, levels = false, scale = false, frames = false, hold = 0.75
+var seconds = 60.0, lo = 50.0, hi = 6000.0, level: Float = 1, sync = true, dry = false, impulse = false, levels = false, scale = false, frames = false, hold = 0.75, compare = false
 var refs: [Double] = [100, 150, 200, 300, 400, 500, 700, 1000, 1500, 2000, 3000, 4000, 5000]
 var args = Array(CommandLine.arguments.dropFirst())
 func num(_ flag: String) -> Double {
@@ -130,6 +131,7 @@ while let a = args.first {
     switch a {
     case "--seconds": seconds = num(a)
     case "--hold": hold = num(a)
+    case "--compare": compare = true
     case "--from": lo = num(a)
     case "--to": hi = num(a)
     case "--level": level = Float(num(a))
@@ -223,12 +225,37 @@ if frames {
     exit(0)
 }
 
+/// A reference sine on the Mac's speaker: written as a small WAV and played with afplay, which blocks until done.
+func speaker(_ hz: Double, _ seconds: Double) {
+    let sr = 44100.0, n = Int(sr * seconds)
+    var pcm = [Int16](repeating: 0, count: n)
+    for i in 0..<n {
+        let x = Double(i) / sr
+        let env = min(1, x / 0.02, (seconds - x) / 0.05)      // 20 ms in, 50 ms out
+        pcm[i] = Int16(0.4 * 32767 * env * sin(2 * .pi * hz * x))
+    }
+    var data = Data()
+    func u32(_ v: UInt32) { var v = v.littleEndian; data.append(Data(bytes: &v, count: 4)) }
+    func u16(_ v: UInt16) { var v = v.littleEndian; data.append(Data(bytes: &v, count: 2)) }
+    data.append("RIFF".data(using: .ascii)!); u32(UInt32(36 + n * 2)); data.append("WAVEfmt ".data(using: .ascii)!)
+    u32(16); u16(1); u16(1); u32(UInt32(sr)); u32(UInt32(sr) * 2); u16(2); u16(16)
+    data.append("data".data(using: .ascii)!); u32(UInt32(n * 2))
+    pcm.withUnsafeBufferPointer { data.append(Data(buffer: $0)) }
+    let path = NSTemporaryDirectory() + "haptic-ref.wav"
+    try? data.write(to: URL(fileURLWithPath: path))
+    if dry { t += seconds; return }
+    let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/afplay"); p.arguments = [path]
+    try? p.run(); p.waitUntilExit()
+    t = max(t, now())
+}
+
 if scale {
     mark("3 clicks (sync marks)"); clicks(); silence(1.25)
     let names = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
     for key in 50...72 {   // D3 .. C5
         let hz = 440 * pow(2, Double(key - 69) / 12)
         mark(String(format: "%@%d  %.1f Hz at %.0f%% drive", names[key % 12], key / 12 - 1, hz, drive(hz) * 100))
+        if compare { speaker(hz, hold * 0.6); silence(0.3) }
         tone(hz, hold, amp: Float(drive(hz)) * level); silence(hold / 3)
     }
     silence(0.5); mark("3 clicks (sync marks)"); clicks()
