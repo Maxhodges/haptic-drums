@@ -10,7 +10,7 @@
 //            --from <hz> --to <hz>  sweep range (default 50 to 6000)
 //            --level <0-1>        drive level (default 1)
 //            --refs 20,40,80      reference tones (default 100 … 5000 Hz, thirteen of them)
-//            --fixed              4 ms frames instead of frames synced to the tone's period
+//            --fixed              8 ms frames instead of frames synced to the tone's period
 //            --external           a Magic Trackpad
 //            --dry                print the schedule without driving the motor
 
@@ -143,20 +143,26 @@ func mark(_ what: String) {
     schedule.append((t, what))
     print(String(format: "  %6.2f s  %@", t, what)); fflush(stdout)
 }
-/// Plays one frequency for `dur` seconds in frames of about 4 ms (a whole number of periods unless --fixed).
+/// One motor call takes about 4 ms (sometimes 9), so frames are at least 8 ms: a whole number of periods
+/// unless --fixed. Time is read from the clock, not accumulated, so the schedule holds even if a call is slow.
+let minFrame = 0.008
+func frameLength(_ hz: Double) -> Double {
+    guard sync else { return minFrame }
+    let p = 1 / hz
+    return max(1, (minFrame / p).rounded(.up)) * p
+}
 func tone(_ hz: Double, _ dur: Double, amp: Float = level) {
     let end = t + dur
     while t < end {
-        var frame = 0.004
-        if sync { let p = 1 / hz; frame = max(1, (0.004 / p).rounded()) * p }
+        let frame = frameLength(hz)
         if !dry { play([(hz, 1)], ms: frame * 1000, level: amp) }
         t += frame
-        if !dry { waitUntil(start + UInt64(t * ticksPerSecond)) }
+        if !dry { waitUntil(start + UInt64(t * ticksPerSecond)); t = max(t, now()) }
     }
 }
 func silence(_ dur: Double) {
     t += dur
-    if !dry { waitUntil(start + UInt64(t * ticksPerSecond)) }
+    if !dry { waitUntil(start + UInt64(t * ticksPerSecond)); t = max(t, now()) }
 }
 func clicks() {
     for _ in 0..<3 { tone(1000, 0.012); silence(0.238) }
@@ -168,11 +174,10 @@ let sweepStart = t
 let octaves = log2(hi / lo)
 while t - sweepStart < seconds {
     let hz = lo * pow(2, octaves * (t - sweepStart) / seconds)
-    var frame = 0.004
-    if sync { let p = 1 / hz; frame = max(1, (0.004 / p).rounded()) * p }
+    let frame = frameLength(hz)
     if !dry { play([(hz, 1)], ms: frame * 1000, level: level) }
     t += frame
-    if !dry { waitUntil(start + UInt64(t * ticksPerSecond)) }
+    if !dry { waitUntil(start + UInt64(t * ticksPerSecond)); t = max(t, now()) }
 }
 mark("sweep ends"); silence(1.5)
 for hz in refs { mark(String(format: "%.0f Hz for 1 s", hz)); tone(hz, 1); silence(0.5) }

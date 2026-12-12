@@ -170,6 +170,25 @@ Every machine shares **pitch**, **decay**, **sweep** (pitch sweep amount), **con
 Saved patches persist in `~/Library/Application Support/haptic-drums/patches.json`, one list per track, and
 show up after the built-in sounds when you cycle with `[` and `]`. Edit or delete them there.
 
+## What the motor measures as
+
+Two phone recordings of `haptic-sweep` on a MacBook Pro (December 2025, an air gap, so levels are rough):
+
+- **The plate has strong resonances**, and they dominate what reaches the air. The loudest is around
+  220 to 265 Hz; others sit near 330, 385, 850, 1080, 1250, 1540, 1920, 2300, 2540, 2920, 3460 and 3850 Hz.
+  A commanded tone often comes out quieter than the resonance nearest to it, so a melody is recoloured by
+  a comb of peaks. Expect pitch to read best between about 150 Hz and 1.5 kHz, where the peaks are dense
+  enough to be near any note.
+- **Below about 100 Hz** nothing at the commanded frequency reaches the air. The motor acts as a pulse
+  train that rings the 220 Hz mode. The fundamental is felt through the glass, not heard.
+- **Above about 5 kHz** the output collapses to a buzz near 385 Hz, which is the rate at which the
+  motor calls go through. The firmware may also quantise frequency up there; a finer test is needed.
+- **One motor call takes 3.75 ms, and about one in ten takes 9 ms**, regardless of frequency or frame
+  length. Creating the actuation is free; `MTActuationActuate` is the cost. Frames of 4 ms therefore
+  cannot keep time (the sweep ran 10 to 20% slow), frames of 10 ms can. A 4 ms frame at 100 Hz, shorter
+  than one period, stalls the driver for up to a second. Calls do not queue: a new actuation returns at
+  once and replaces the old one.
+
 ## How it works
 
 The trackpad's motor is driven directly through MultitouchSupport, a private macOS framework, the way
