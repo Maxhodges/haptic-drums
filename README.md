@@ -183,6 +183,15 @@ Two phone recordings of `haptic-sweep` on a MacBook Pro (December 2025, an air g
   train that rings the 220 Hz mode. The fundamental is felt through the glass, not heard.
 - **Above about 5 kHz** the output collapses to a buzz near 385 Hz, which is the rate at which the
   motor calls go through. The firmware may also quantise frequency up there; a finer test is needed.
+- **A melody is only heard as written between about 250 and 450 Hz** (Goldberg Aria, top voice alone,
+  30 s, note by note against the player's own log). Timing was not the problem: every note started within
+  1 to 21 ms of when it was sent, no drift over 32 s, and the previous note had faded 20 to 30 dB by the
+  time the next one measured. Pitch was: of 38 notes, 32 were heard as something other than the note.
+  Every note above 450 Hz came out an octave up, because its second harmonic lands on a plate mode (1230,
+  1418, 1541, 1635, 1945 Hz) and is 13 to 37 dB louder than the note itself, which is also 20 dB quieter
+  than notes under 450 Hz. Under 450 Hz the note wins only when it sits on a mode: G4 (392 Hz, on the 387
+  mode) and D4 were clean, while A4, E4, F#4 and A3 lost to the 387 and 311 Hz modes by 3 to 19 dB.
+  Timing fixes cannot help this; choosing the register and the notes can.
 - **Both players now apply a drive curve** from the measurement below: full strength up to 250 Hz, down to
   35% by 350 Hz, flat to 1.5 kHz, up to 70% by 2 kHz. `haptic-midi --flat` turns it off for comparison.
 - **Drive level matters, differently in each register** (five tones, each at six drive levels, phone
