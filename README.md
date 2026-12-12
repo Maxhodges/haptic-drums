@@ -196,8 +196,14 @@ Two phone recordings of `haptic-sweep` on a MacBook Pro (December 2025, an air g
   average; what still fails is notes under 200 Hz (A2, D3, E3, A3 lose to a mode near 223 to 275 Hz by 7 to
   16 dB) and G4 and A4, which lose to modes near 1113 and 1266 Hz. The clean notes were F#3 to F#4, 185 to
   370 Hz. `analysis/clipcheck.py` makes this table from a recording and the clip's note log.
+- **Note map, D3 to C5** (chromatic scale, 0.75 s a note, through the drive curve, phone recording).
+  Clean, the note at least 6 dB above any plate mode: E4, F4, F#4, A#4, B4. Note wins but coloured: A4.
+  Marginal, a mode within 6 dB of the note: G3, G#3, A#3, B3, C4, C#4, D4, D#4, G4, C5. Lost, a mode
+  louder than the note: D3, D#3, E3, F3, F#3, A3 (all to the 322 to 369 Hz modes, which the frame restarts
+  ring at full drive) and G#4 (to 363 Hz). The notes above G4 were also quiet, at the room's noise floor,
+  so 350 to 600 Hz now gets half drive instead of a third. `haptic-sweep --scale` plays the test.
 - **Both players now apply a drive curve** from the measurement below: full strength up to 250 Hz, down to
-  35% by 350 Hz, flat to 1.5 kHz, up to 70% by 2 kHz. `haptic-midi --flat` turns it off for comparison.
+  50% by 350 Hz, 35% from 600 Hz to 1.5 kHz, up to 70% by 2 kHz. `haptic-midi --flat` turns it off for comparison.
 - **Drive level matters, differently in each register** (five tones, each at six drive levels, phone
   recording). At 400 Hz full drive is badly distorted: the 2nd harmonic ends up 14 dB above the note and
   the 850 Hz mode 21 dB above it, while at 20 to 35% drive the note is the loudest thing by a margin.

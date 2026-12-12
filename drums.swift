@@ -94,9 +94,10 @@ func openMotor() {
 /// Drive curve, from recordings of single tones at six drive levels: below 300 Hz the motor needs everything
 /// it has (at 220 Hz it barely moves until half drive), from 300 Hz to 1.5 kHz full drive is badly distorted
 /// (at 400 Hz the second harmonic ends up 14 dB above the note) and a third of it is clean, and above that
-/// about two thirds is the sweet spot. Straight lines in log frequency between those points.
+/// about two thirds is the sweet spot. A chromatic scale then showed 400 to 520 Hz at 35% sitting 12 dB
+/// under the low notes, at a room's noise floor, so that stretch gets half. Straight lines in log frequency.
 func drive(_ hz: Double) -> Double {
-    let pts: [(Double, Double)] = [(250, 1.0), (350, 0.35), (1500, 0.35), (2000, 0.7), (4000, 0.7)]
+    let pts: [(Double, Double)] = [(250, 1.0), (350, 0.5), (600, 0.5), (1500, 0.35), (2000, 0.7), (4000, 0.7)]
     if hz <= pts[0].0 { return pts[0].1 }
     for i in 1..<pts.count where hz <= pts[i].0 {
         let (a, b) = (pts[i - 1], pts[i])
