@@ -8,6 +8,9 @@
 //   haptic-sweep                 clicks, a 60 s log sweep 50 Hz → 6 kHz, reference tones, clicks (about 90 s)
 //   haptic-sweep --impulse       clicks, ten single 6 ms bursts a second apart (the plate rings every mode at once),
 //                                then held tones in 10 Hz steps across 150-450 Hz and 950-1150 Hz (about 60 s)
+//   haptic-sweep --frames        clicks, then D3, F3, A3 and C4 (147 to 262 Hz) at full drive, each with frames of
+//                                at least 8, 24, 48 and 96 ms (whole periods), 0.75 s a tone: do fewer frame
+//                                restarts stop the 330 to 370 Hz modes from drowning the low notes? (about 25 s)
 //   haptic-sweep --scale         clicks, then every semitone from D3 (147 Hz) to C5 (523 Hz), 0.75 s each with a
 //                                0.25 s gap, through the players' drive curve: which notes come out as themselves?
 //   haptic-sweep --levels        clicks, then 150, 220, 400, 1000 and 2000 Hz, each at 10, 20, 35, 50, 70 and
@@ -114,7 +117,7 @@ func waitUntil(_ t: UInt64) {
 // MARK: - Standard MIDI File
 // MARK: - The signal
 
-var seconds = 60.0, lo = 50.0, hi = 6000.0, level: Float = 1, sync = true, dry = false, impulse = false, levels = false, scale = false
+var seconds = 60.0, lo = 50.0, hi = 6000.0, level: Float = 1, sync = true, dry = false, impulse = false, levels = false, scale = false, frames = false
 var refs: [Double] = [100, 150, 200, 300, 400, 500, 700, 1000, 1500, 2000, 3000, 4000, 5000]
 var args = Array(CommandLine.arguments.dropFirst())
 func num(_ flag: String) -> Double {
@@ -132,6 +135,7 @@ while let a = args.first {
     case "--impulse": impulse = true
     case "--levels": levels = true
     case "--scale": scale = true
+    case "--frames": frames = true
     case "--fixed": sync = false
     case "--external": preferExternal = true
     case "--dry": dry = true
@@ -154,7 +158,7 @@ func mark(_ what: String) {
 }
 /// One motor call takes about 4 ms (sometimes 9), so frames are at least 8 ms: a whole number of periods
 /// unless --fixed. Time is read from the clock, not accumulated, so the schedule holds even if a call is slow.
-let minFrame = 0.008
+var minFrame = 0.008
 func frameLength(_ hz: Double) -> Double {
     guard sync else { return minFrame }
     let p = 1 / hz
@@ -196,6 +200,26 @@ func drive(_ hz: Double) -> Double {
     return pts.last!.1
 }
 
+
+if frames {
+    mark("3 clicks (sync marks)"); clicks(); silence(1.25)
+    for (name, hz) in [("D3", 146.8), ("F3", 174.6), ("A3", 220.0), ("C4", 261.6)] {
+        for ms in [8.0, 24.0, 48.0, 96.0] {
+            minFrame = ms / 1000
+            mark(String(format: "%@  %.0f Hz, frames of %.1f ms (at least %.0f ms)", name, hz, frameLength(hz) * 1000, ms))
+            tone(hz, 0.75, amp: Float(drive(hz)) * level); silence(0.25)
+        }
+        silence(0.5)
+    }
+    minFrame = 0.008
+    mark("3 clicks (sync marks)"); clicks()
+    mark("end")
+    if !dry { play([], ms: 1, level: 0) }
+    let csv = "seconds,event\n" + schedule.map { String(format: "%.3f,%@", $0.t, $0.what) }.joined(separator: "\n") + "\n"
+    try? csv.write(toFile: "frames-schedule.csv", atomically: true, encoding: .utf8)
+    print("\n  schedule written to frames-schedule.csv\n")
+    exit(0)
+}
 
 if scale {
     mark("3 clicks (sync marks)"); clicks(); silence(1.25)
