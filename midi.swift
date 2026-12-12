@@ -16,6 +16,7 @@
 //            --fixed          8 ms frames. By default each frame lasts a whole number of periods of the loudest
 //                             note (about 8 ms), so that note restarts at a zero crossing and stays clean.
 //            --flat           drive every note at full strength (no drive curve), for comparison
+//            --voices <n>     keep only the n highest sounding notes (1 = the melody alone)
 //            --gain <x>       overall level (default 1)
 //            --external       play through a Magic Trackpad
 //            --dry            parse and schedule, but don't open the motor (prints a summary)
@@ -221,7 +222,7 @@ func readMIDI(_ path: String) throws -> Song {
 
 // MARK: - Playing
 
-var speed = 1.0, transpose = 0, from = 0.0, tau = 0.9, bright = false, gain = 1.0, dry = false, info = false, sync = true, flat = false
+var speed = 1.0, transpose = 0, from = 0.0, tau = 0.9, bright = false, gain = 1.0, dry = false, info = false, sync = true, flat = false, voices = 0
 var path: String?
 var args = Array(CommandLine.arguments.dropFirst())
 func num(_ flag: String) -> Double {
@@ -239,6 +240,7 @@ while let a = args.first {
     case "--bright": bright = true
     case "--fixed": sync = false
     case "--flat": flat = true
+    case "--voices": voices = Int(num("--voices"))
     case "--external": preferExternal = true
     case "--dry": dry = true
     case "--info": info = true
@@ -246,7 +248,7 @@ while let a = args.first {
         print("""
           haptic-midi <file.mid>  plays a MIDI file on the trackpad's haptic motor. Mute your Mac first.
           options: --speed <x>  --transpose <semitones>  --from <seconds>  --tau <seconds>  --bright
-                   --fixed (8 ms frames instead of frames synced to the loudest note)  --flat  --gain <x>
+                   --fixed (8 ms frames instead of frames synced to the loudest note)  --flat  --voices <n>  --gain <x>
                    --external  --dry  --info
         """); exit(0)
     default: if a.hasPrefix("-") { fail("unknown option \(a)") } else { path = a }
@@ -312,7 +314,11 @@ while t < song.length + 0.5 {
     while next < song.notes.count && song.notes[next].on <= t { live.append(song.notes[next]); next += 1 }
     // Each note: a fade with time constant tau while held (the 4 ms frame is attack enough), a 40 ms release after.
     var tones: [(hz: Double, amp: Double)] = []
+    // With --voices n, only the n highest notes sound; the rest are dropped the moment a higher one starts.
+    var allowed: Set<Int>? = nil
+    if voices > 0 { allowed = Set(live.map { $0.key }.sorted(by: >).prefix(voices)) }
     live.removeAll { n in
+        if let allowed, !allowed.contains(n.key) { return true }
         let age = t - n.on
         var a = n.vel * exp(-age / tau)
         if t > n.off { a *= exp(-(t - n.off) / 0.04) }
