@@ -17,6 +17,10 @@
 //                             note (about 8 ms), so that note restarts at a zero crossing and stays clean.
 //            --flat           drive every note at full strength (no drive curve), for comparison
 //            --voices <n>     keep only the n highest sounding notes (1 = the melody alone)
+//            --seconds <s>    stop after this many seconds of music
+//            --clicks         three sync clicks (12 ms of 1 kHz, 250 ms apart) a second before the music and
+//                             half a second after it, for lining a recording up, and a log of every note with
+//                             the wall-clock time it was actually sent, in clip-notes.csv
 //            --gain <x>       overall level (default 1)
 //            --external       play through a Magic Trackpad
 //            --dry            parse and schedule, but don't open the motor (prints a summary)
@@ -222,7 +226,7 @@ func readMIDI(_ path: String) throws -> Song {
 
 // MARK: - Playing
 
-var speed = 1.0, transpose = 0, from = 0.0, tau = 0.9, bright = false, gain = 1.0, dry = false, info = false, sync = true, flat = false, voices = 0
+var speed = 1.0, transpose = 0, from = 0.0, tau = 0.9, bright = false, gain = 1.0, dry = false, info = false, sync = true, flat = false, voices = 0, seconds = 0.0, clicks = false
 var path: String?
 var args = Array(CommandLine.arguments.dropFirst())
 func num(_ flag: String) -> Double {
@@ -241,6 +245,8 @@ while let a = args.first {
     case "--fixed": sync = false
     case "--flat": flat = true
     case "--voices": voices = Int(num("--voices"))
+    case "--seconds": seconds = num("--seconds")
+    case "--clicks": clicks = true
     case "--external": preferExternal = true
     case "--dry": dry = true
     case "--info": info = true
@@ -248,7 +254,7 @@ while let a = args.first {
         print("""
           haptic-midi <file.mid>  plays a MIDI file on the trackpad's haptic motor. Mute your Mac first.
           options: --speed <x>  --transpose <semitones>  --from <seconds>  --tau <seconds>  --bright
-                   --fixed (8 ms frames instead of frames synced to the loudest note)  --flat  --voices <n>  --gain <x>
+                   --fixed (8 ms frames instead of frames synced to the loudest note)  --flat  --voices <n>  --seconds <s>  --clicks  --gain <x>
                    --external  --dry  --info
         """); exit(0)
     default: if a.hasPrefix("-") { fail("unknown option \(a)") } else { path = a }
@@ -303,15 +309,33 @@ signal(SIGINT) { _ in play([], ms: 1, level: 0); print("\n"); exit(0) }
 signal(SIGTERM) { _ in exit(0) }
 
 let hop = 0.008
+func wallNow() -> Double { Double(mach_absolute_time()) / ticksPerSecond }
+var noteLog: [String] = ["wall_s,song_s,event,key,name,hz,vel,off_song_s"]
+var zero = wallNow()
+func syncClicks() {
+    for _ in 0..<3 {
+        let at = wallNow() - zero
+        noteLog.append(String(format: "%.4f,,click,,,1000,,", at))
+        if !dry { play([(1000, 1)], ms: 12, level: 1) }
+        usleep(250_000)
+    }
+}
+if clicks { zero = wallNow(); syncClicks(); usleep(750_000) }   // clicks at 0, 0.25, 0.5; music at 1.5 s
 let start = mach_absolute_time()
+let musicStart = wallNow() - zero
+let stopAt = seconds > 0 ? from + seconds : song.length + 0.5
 var t = from
 var next = 0                       // index of the first note not yet started
 var live: [Note] = []
 var frameCount = 0, droppedFrames = 0, peakTones = 0
 print("  playing \(path)  (\(fmt(lengthAtSpeed)))  ctrl-c stops\n")
 var lastLine = ""
-while t < song.length + 0.5 {
-    while next < song.notes.count && song.notes[next].on <= t { live.append(song.notes[next]); next += 1 }
+while t < stopAt {
+    while next < song.notes.count && song.notes[next].on <= t {
+        let n = song.notes[next]
+        live.append(n); next += 1
+        if clicks { noteLog.append(String(format: "%.4f,%.4f,on,%d,%@,%.1f,%.2f,%.4f", wallNow() - zero, n.on, n.key + transpose, noteName(n.key + transpose), hz(n.key), n.vel, n.off)) }
+    }
     // Each note: a fade with time constant tau while held (the 4 ms frame is attack enough), a 40 ms release after.
     var tones: [(hz: Double, amp: Double)] = []
     // With --voices n, only the n highest notes sound; the rest are dropped the moment a higher one starts.
@@ -348,7 +372,18 @@ while t < song.length + 0.5 {
         if line != lastLine { print("\r\u{1b}[K" + line, terminator: ""); fflush(stdout); lastLine = line }
     }
     t += frame * speed
-    if !dry { waitUntil(start + UInt64((t - from) / speed * ticksPerSecond)) }
+    if !dry {
+        waitUntil(start + UInt64((t - from) / speed * ticksPerSecond))
+        // If a motor call ran long, the wall clock is now ahead of t: skip ahead rather than play late.
+        let wall = from + Double(mach_absolute_time() - start) / ticksPerSecond * speed
+        if wall > t + 0.002 { t = wall }
+    }
 }
 play([], ms: 1, level: 0)
+if clicks {
+    usleep(500_000); syncClicks()
+    noteLog.insert(String(format: "# music from %.3f s of the file starts at %.4f s after the first click", from, musicStart), at: 0)
+    try? noteLog.joined(separator: "\n").appending("\n").write(toFile: "clip-notes.csv", atomically: true, encoding: .utf8)
+    print("\n\n  note log written to clip-notes.csv")
+}
 print("\n\n  done. \(frameCount) frames; more than six notes sounding in \(droppedFrames) of them.\n")
