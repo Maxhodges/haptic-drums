@@ -17,6 +17,9 @@
 //                             note (about 8 ms), so that note restarts at a zero crossing and stays clean.
 //            --flat           drive every note at full strength (no drive curve), for comparison
 //            --voices <n>     keep only the n highest sounding notes (1 = the melody alone)
+//            --fit            move each note by octaves into G3..C5, the one octave the plate plays as pitch,
+//                             choosing the octave the measured note map rates best (clean notes E4, F4, F#4,
+//                             A#4, B4; most others marginal; A3 and G#4 lost). Applied after --transpose.
 //            --seconds <s>    stop after this many seconds of music
 //            --clicks         three sync clicks (12 ms of 1 kHz, 250 ms apart) a second before the music and
 //                             half a second after it, for lining a recording up, and a log of every note with
@@ -138,7 +141,7 @@ func waitUntil(_ t: UInt64) {
 
 // MARK: - Standard MIDI File
 
-struct Note { var key: Int; var vel: Double; var on: Double; var off: Double; var track: Int }
+struct Note { var key: Int; var vel: Double; var on: Double; var off: Double; var track: Int; var play: Int }   // play: the key sent (after --fit)
 struct Song { var notes: [Note]; var tracks: [String]; var tempos: [(at: Double, bpm: Double)]; var markers: [(at: Double, name: String)]; var division: Int; var length: Double }
 
 struct Reader {
@@ -215,7 +218,7 @@ func readMIDI(_ path: String) throws -> Song {
         let id = e.track << 8 | e.a
         if e.status == 0x90 && e.b > 0 {
             if var n = open[id] { n.off = time; notes.append(n) }
-            open[id] = Note(key: e.a, vel: Double(e.b) / 127, on: time, off: time, track: e.track)
+            open[id] = Note(key: e.a, vel: Double(e.b) / 127, on: time, off: time, track: e.track, play: e.a)
         } else if var n = open[id] {
             n.off = time; notes.append(n); open[id] = nil
         }
@@ -227,7 +230,7 @@ func readMIDI(_ path: String) throws -> Song {
 
 // MARK: - Playing
 
-var speed = 1.0, transpose = 0, from = 0.0, tau = 0.9, bright = false, gain = 1.0, dry = false, info = false, sync = true, flat = false, voices = 0, seconds = 0.0, clicks = false
+var speed = 1.0, transpose = 0, from = 0.0, tau = 0.9, bright = false, gain = 1.0, dry = false, info = false, sync = true, flat = false, voices = 0, seconds = 0.0, clicks = false, fit = false
 var path: String?
 var args = Array(CommandLine.arguments.dropFirst())
 func num(_ flag: String) -> Double {
@@ -248,6 +251,7 @@ while let a = args.first {
     case "--voices": voices = Int(num("--voices"))
     case "--seconds": seconds = num("--seconds")
     case "--clicks": clicks = true
+    case "--fit": fit = true
     case "--external": preferExternal = true
     case "--dry": dry = true
     case "--info": info = true
@@ -255,7 +259,7 @@ while let a = args.first {
         print("""
           haptic-midi <file.mid>  plays a MIDI file on the trackpad's haptic motor. Mute your Mac first.
           options: --speed <x>  --transpose <semitones>  --from <seconds>  --tau <seconds>  --bright
-                   --fixed (8 ms frames instead of frames synced to the loudest note)  --flat  --voices <n>  --seconds <s>  --clicks  --gain <x>
+                   --fixed (8 ms frames instead of frames synced to the loudest note)  --flat  --voices <n>  --fit  --seconds <s>  --clicks  --gain <x>
                    --external  --dry  --info
         """); exit(0)
     default: if a.hasPrefix("-") { fail("unknown option \(a)") } else { path = a }
@@ -263,9 +267,28 @@ while let a = args.first {
 }
 guard let path else { fail("give it a MIDI file: haptic-midi song.mid") }
 guard speed > 0.05 && speed < 20 else { fail("--speed is a tempo multiplier between 0.05 and 20.") }
-let song: Song
+var song: Song
 do { song = try readMIDI(path) } catch { fail("couldn't read \(path): \(error.localizedDescription)") }
 guard !song.notes.isEmpty else { fail("that file has no notes.") }
+
+// --fit: the note map from the chromatic scale recording (haptic-sweep --scale), G3 (key 55) to C5 (72):
+// 3 clean, 2 the note wins but coloured, 1 marginal (a plate mode within 6 dB), 0 lost to a mode.
+let noteMap: [Int: Double] = [55: 1, 56: 1, 57: 0, 58: 1, 59: 1, 60: 1, 61: 1, 62: 1, 63: 1, 64: 3, 65: 3, 66: 3,
+                              67: 1, 68: 0, 69: 2, 70: 3, 71: 3, 72: 1]
+if fit {
+    var prevShift = 0
+    for i in song.notes.indices {
+        let k = song.notes[i].key + transpose
+        var best: (shift: Int, score: Double)? = nil
+        for shift in stride(from: -48, through: 48, by: 12) {
+            guard let m = noteMap[k + shift] else { continue }
+            // prefer the map's verdict, then staying in the same octave as the previous note, then moving least
+            let score = m - (shift == prevShift ? 0 : 0.6) - 0.05 * Double(abs(shift) / 12)
+            if best == nil || score > best!.score { best = (shift, score) }
+        }
+        if let best { song.notes[i].play = song.notes[i].key + best.shift; prevShift = best.shift }
+    }
+}
 
 func noteName(_ k: Int) -> String {
     let names = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
@@ -335,7 +358,7 @@ while t < stopAt {
     while next < song.notes.count && song.notes[next].on <= t {
         let n = song.notes[next]
         live.append(n); next += 1
-        if clicks { noteLog.append(String(format: "%.4f,%.4f,on,%d,%@,%.1f,%.2f,%.4f", wallNow() - zero, n.on, n.key + transpose, noteName(n.key + transpose), hz(n.key), n.vel, n.off)) }
+        if clicks { noteLog.append(String(format: "%.4f,%.4f,on,%d,%@,%.1f,%.2f,%.4f", wallNow() - zero, n.on, n.play + transpose, noteName(n.play + transpose), hz(n.play), n.vel, n.off)) }
     }
     // Each note: a fade with time constant tau while held (the 4 ms frame is attack enough), a 40 ms release after.
     var tones: [(hz: Double, amp: Double)] = []
@@ -348,7 +371,7 @@ while t < stopAt {
         var a = n.vel * exp(-age / tau)
         if t > n.off { a *= exp(-(t - n.off) / 0.04) }
         if a < 0.004 { return true }
-        let f = hz(n.key)
+        let f = hz(n.play)
         tones.append((f, flat ? a : a * drive(f)))
         return false
     }
@@ -367,7 +390,7 @@ while t < stopAt {
     if !dry { play(picked, ms: frame * 1000, level: level) }
     frameCount += 1
     if frameCount % 25 == 0 {
-        let names = live.filter { t <= $0.off }.map { noteName($0.key + transpose) }.sorted()
+        let names = live.filter { t <= $0.off }.map { noteName($0.play + transpose) }.sorted()
         let marker = song.markers.last { $0.at <= t }?.name ?? ""
         let line = "  \(fmt(t / speed)) / \(fmt(lengthAtSpeed))   \(marker.padding(toLength: 34, withPad: " ", startingAt: 0))  \(names.joined(separator: " "))"
         if line != lastLine { print("\r\u{1b}[K" + line, terminator: ""); fflush(stdout); lastLine = line }
