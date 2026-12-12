@@ -6,6 +6,8 @@
 // MultitouchSupport, never past its normal maximum.
 //
 //   haptic-sweep                 clicks, a 60 s log sweep 50 Hz → 6 kHz, reference tones, clicks (about 90 s)
+//   haptic-sweep --impulse       clicks, ten single clicks a second apart (the plate rings every mode at once),
+//                                then held tones in 10 Hz steps across 150-450 Hz and 950-1150 Hz (about 60 s)
 //   options: --seconds <n>       sweep length (default 60)
 //            --from <hz> --to <hz>  sweep range (default 50 to 6000)
 //            --level <0-1>        drive level (default 1)
@@ -108,7 +110,7 @@ func waitUntil(_ t: UInt64) {
 // MARK: - Standard MIDI File
 // MARK: - The signal
 
-var seconds = 60.0, lo = 50.0, hi = 6000.0, level: Float = 1, sync = true, dry = false
+var seconds = 60.0, lo = 50.0, hi = 6000.0, level: Float = 1, sync = true, dry = false, impulse = false
 var refs: [Double] = [100, 150, 200, 300, 400, 500, 700, 1000, 1500, 2000, 3000, 4000, 5000]
 var args = Array(CommandLine.arguments.dropFirst())
 func num(_ flag: String) -> Double {
@@ -123,6 +125,7 @@ while let a = args.first {
     case "--to": hi = num(a)
     case "--level": level = Float(num(a))
     case "--refs": guard let s = args.first else { fail("--refs needs a list like 20,40,80.") }; refs = s.split(separator: ",").compactMap { Double($0) }; args.removeFirst()
+    case "--impulse": impulse = true
     case "--fixed": sync = false
     case "--external": preferExternal = true
     case "--dry": dry = true
@@ -166,6 +169,36 @@ func silence(_ dur: Double) {
 }
 func clicks() {
     for _ in 0..<3 { tone(1000, 0.012); silence(0.238) }
+}
+/// One Force Touch style click: the Gaussian base waveform on its own, 2 ms, full strength.
+func impulseClick() {
+    if !dry, let motorPointer {
+        let shape: [String: Any] = ["BaseWaveform": ["Type": "Gaussian", "Amplitude": 1.0, "DurationMS": 2.0], "Tones": []]
+        if let act = actuationCreate!(shape as CFDictionary, 0) {
+            _ = actuationPlay!(act, motorPointer, 0, level, 0)
+            Unmanaged<AnyObject>.fromOpaque(act).release()
+        }
+    }
+}
+
+if impulse {
+    mark("3 clicks (sync marks)"); clicks(); silence(1.25)
+    mark("10 single clicks, 1 s apart: the impulse response")
+    for _ in 0..<10 { impulseClick(); silence(1.0) }
+    silence(0.5)
+    mark("held tones 150 → 450 Hz in 10 Hz steps, 0.4 s each")
+    for hz in stride(from: 150.0, through: 450.0, by: 10) { tone(hz, 0.4); silence(0.1) }
+    silence(0.5)
+    mark("held tones 950 → 1150 Hz in 10 Hz steps, 0.4 s each")
+    for hz in stride(from: 950.0, through: 1150.0, by: 10) { tone(hz, 0.4); silence(0.1) }
+    silence(0.5)
+    mark("3 clicks (sync marks)"); clicks()
+    mark("end")
+    if !dry { play([], ms: 1, level: 0) }
+    let csv = "seconds,event\n" + schedule.map { String(format: "%.3f,%@", $0.t, $0.what) }.joined(separator: "\n") + "\n"
+    try? csv.write(toFile: "impulse-schedule.csv", atomically: true, encoding: .utf8)
+    print("\n  schedule written to impulse-schedule.csv\n")
+    exit(0)
 }
 
 mark("3 clicks (sync marks)"); clicks(); silence(1.25)
