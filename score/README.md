@@ -56,11 +56,21 @@ Any gesture made of clicks (`click`, `clicks`/`scatter`/`roll`, `ratchet`, `boun
 | setting | means |
 |---|---|
 | `metal=0.06` | the chance a click rings like struck metal: four inharmonic partials (1, 1.59, 2.14, 2.65 × its pitch) for 12–24 ms |
+| `hat=0.2` | the chance a click becomes a hi-hat: a burst of random 2.4–4 kHz noise, `hatlen` seconds long (default `0.016~0.05`), dying away |
 | `glitch=0.03` | the chance a click glitches: half the time a dash (held for `dash` seconds, default `0.04~0.12`), half the time a stutter of 3–6 quick repeats |
 
 They draw from their own random stream, so adding them to a line changes which clicks ring or glitch, never
-when or how loud the clicks are: `score/sketch-3.txt` is sketch 2 with `metal=0.06 glitch=0.03` on every tap
-line, tap for tap the same.
+when or how loud the clicks are: adding `metal=0.06 glitch=0.03` to sketch 2's tap lines
+would keep it tap for tap the same.
+
+### Things going by
+
+`pass hz dur level speed dist at partials tilt`: a source driving past. `speed` is in m/s (10 a cyclist, 30 a
+car, 80 a fast train), `dist` the closest distance in metres, `at` when it is closest (0…1 of `dur`: 0 means already
+receding, 1 still arriving). The pitch falls through the pass by the real Doppler shift and the loudness follows
+distance, sent as a chain of 40 ms sweeps with `partials` harmonics.
+
+`sketch-2.txt` is movement 1; `sketch-3.txt` is movement 2: tiny cymbals, passing vehicles, a glitter, a shimmer.
 
 Amplitudes and levels are absolute drive, 0 to 1. The server adds everything sounding, keeps the six loudest
 partials in each 8 ms frame, and never passes 1; `--dry` reports the most partials sounding at once. Clicks,

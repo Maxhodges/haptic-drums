@@ -25,6 +25,10 @@ Gestures and their settings (defaults in brackets):
            of a fresh draw: runs of about 1 / (1 − stick). Aliases: scatter, roll.
   ratchet  from to count[16] dur[1] curve[1] decay[1] amp[1]  bursts gliding in pitch, bunching by curve
   bounce   hz first[0.2] ratio[0.8] count[40] amp[1]           a bouncing ball
+  pass     hz dur level[0.4] speed[25] dist[4] at[0.5] partials[2] tilt[0.5]
+           something going by: speed in m/s, closest distance in metres, at = when it is closest (0…1 of dur;
+           0 = already receding, 1 = still arriving). Pitch falls through the pass by the Doppler shift, loudness
+           follows distance. speed 10 is a cyclist, 30 a car, 80 a train at speed.
   tone     hz dur level[0.5]                                  a steady sine
   sweep    from to dur level[0.5]                             a log sweep
   swell    hz dur level[0.4] attack release partials[1] tilt[0.5] undulate[0] undrate[0.2] drift[0]
@@ -35,12 +39,14 @@ Any gesture made of clicks (click, clicks, ratchet, bounce) also takes:
   metal    chance (0…1) that a click rings like struck metal: inharmonic partials for 12–24 ms
   glitch   chance (0…1) that a click glitches: half the time a dash (held for dash seconds, default 0.04~0.12),
            half the time a stutter of 3–6 quick repeats
+  hat      chance (0…1) that a click becomes a hi-hat: a burst of random 2.4–4 kHz noise, hatlen seconds
+           long (default 0.016~0.05), dying away
 These draw from their own stream: adding metal= or glitch= to a line changes which clicks ring or glitch, never
 when or how loud the clicks are.
 
 Amplitudes and levels are absolute drive, 0…1; the server adds everything sounding and never passes 1.
 """
-import hashlib, random, re, socket, struct, sys, time
+import hashlib, math, random, re, socket, struct, sys, time
 
 LOG = {"hz", "from", "to", "gap", "rate", "amp", "level", "first"}
 
@@ -115,6 +121,14 @@ def expand(t0, gesture, kv, rng, fx):
                 for k in range(n):
                     tone(tt, hz * (1 + 0.03 * (2 * fx.random() - 1)), 0.008, amp * 0.85 ** k); tt += gap
             return
+        if "hat" in kv and fx.random() < kv["hat"].at(x, fx):
+            # a hi-hat: a short burst of noise, random high partials changing every 8 ms, dying away
+            n = max(2, min(10, round(v("hatlen", "0.016~0.05").at(x, fx) / 0.008)))
+            for k in range(n):
+                g = amp * 1.2 * math.exp(-3.0 * k / n)
+                for _ in range(3):
+                    tone(t + 0.008 * k, 2400 + 1600 * fx.random(), 0.008, g / 3)
+            return
         if "metal" in kv and fx.random() < kv["metal"].at(x, fx):
             parts = [m for m in METAL if hz * m[0] <= 4000]
             if len(parts) < 3:                          # high clicks: ring below instead of above
@@ -159,6 +173,30 @@ def expand(t0, gesture, kv, rng, fx):
         while k < n and dt >= 0.008 or k == 0:
             click(t0 + t, hz, amp * r ** k); t += dt; dt *= r; k += 1
             if k >= n: break
+    elif g == "pass":
+        # something going by: Doppler pitch and distance loudness, as a chain of 40 ms sweeps
+        hz, dur, lev = num("hz", 200), max(0.2, num("dur", 6)), num("level", 0.4)
+        speed = num("speed", 25); dist = max(0.5, num("dist", 4)); at = num("at", 0.5)
+        parts = max(1, int(num("partials", 2))); tilt = num("tilt", 0.5)
+        c, seg, tc = 343.0, 0.04, at * dur
+        def f_and_gain(t):
+            x = speed * (t - tc)
+            r = math.hypot(x, dist)
+            toward = -speed * x / r
+            edge = min(1.0, t / 0.3, (dur - t) / 0.3) if dur > 0.6 else 1.0
+            return hz * c / (c - toward), lev * (dist / r) ** 0.6 * max(0.0, edge)   # softer than 1/r, so the approach is heard
+        t = 0.0
+        while t < dur - 1e-9:
+            d = min(seg, dur - t)
+            fa, ga = f_and_gain(t); fb, gb = f_and_gain(t + d)
+            g = (ga + gb) / 2
+            if g > 0.004:
+                w = [tilt ** p for p in range(parts)]; tw = sum(w)
+                for p in range(parts):
+                    a, b = fa * (p + 1), fb * (p + 1)
+                    if max(a, b) > 4000: break
+                    out.append(Event(t0 + t, "pass", "/sweep", [max(100, a), max(100, b), d, g * w[p] / tw], 1, d))
+            t += d
     elif g == "tone":
         hz, dur, lev = num("hz", 440), num("dur", 1), num("level", 0.5)
         out.append(Event(t0, "tone", "/tone", [hz, dur, lev], 1, dur))
@@ -202,7 +240,7 @@ def read_score(path, seed):
             # the gesture's own stream comes from the line without metal/glitch/dash, so adding those keeps every tap
             base = line
             for tok in toks[2:]:
-                if tok.split("=")[0].lower() in ("metal", "glitch", "dash"):
+                if tok.split("=")[0].lower() in ("metal", "glitch", "dash", "hat", "hatlen"):
                     base = re.sub(r"\s+" + re.escape(tok) + r"(?=\s|$)", "", base, count=1)
             h = hashlib.sha256(("%d|%s" % (seed, base)).encode()).digest()
             hf = hashlib.sha256(("%d|fx|%s" % (seed, line)).encode()).digest()
