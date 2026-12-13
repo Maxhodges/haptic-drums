@@ -57,11 +57,19 @@ Any gesture made of clicks (`click`, `clicks`/`scatter`/`roll`, `ratchet`, `boun
 |---|---|
 | `metal=0.06` | the chance a click rings like struck metal: four inharmonic partials (1, 1.59, 2.14, 2.65 × its pitch) for 12–24 ms |
 | `hat=0.2` | the chance a click becomes a hi-hat: a burst of random 2.4–4 kHz noise (`hatlo`, `hathi` to move it), `hatlen` seconds long (default `0.016~0.05`), dying away |
+| `accent=0.03` | the chance a plain click is pushed: its drive times `boost` (default 2), up to 1 |
+| `boost=1.6` | how much louder glitches and accents are than the click they replace (glitches default to 1) |
 | `glitch=0.03` | the chance a click glitches: half the time a dash (held for `dash` seconds, default `0.04~0.12`), half the time a stutter of 3–6 quick repeats |
 
 They draw from their own random stream, so adding them to a line changes which clicks ring or glitch, never
 when or how loud the clicks are: adding `metal=0.06 glitch=0.03` to sketch 2's tap lines
 would keep it tap for tap the same.
+
+### A mixer
+
+A line `mix drones=1.3 click=0.9` scales whole layers. `drones` is everything but the taps; a gesture name
+(`pass`, `wash`, `swell`, `gate`, `sweep`, `tone`) picks one layer. On the pad, output goes roughly as drive
+squared (measured with `demo-grid.txt`), so ×1.4 is about +6 dB and halving is about −12 dB.
 
 ### Things going by
 
@@ -74,6 +82,8 @@ The piece so far: `mvmt-1.txt` (sketch 2 with metal rings, dashes and stutters; 
 and `mvmt-2.txt` (tiny cymbals, passing vehicles, a glitter, a shimmer; the same as `sketch-3-v2.txt`).
 `mvmt-2-v2.txt` rebalances mvmt 2 after its first recording: on the Magic Trackpad a tap loses about 12 dB
 between 1.5 and 4 kHz, so v2 keeps the taps lower and harder and the vehicles quieter.
+`mvmt-2-v3` keeps the high taps and drives them hard; `v4` makes the passing objects heavy; `v5` adds
+dynamics: drones mixed up, taps a little lower, accents and louder glitches.
 Revisions get new files (`-v2`, `-v3`…) so a version you liked never changes under you.
 
 Amplitudes and levels are absolute drive, 0 to 1. The server adds everything sounding, keeps the six loudest

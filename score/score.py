@@ -41,8 +41,13 @@ Any gesture made of clicks (click, clicks, ratchet, bounce) also takes:
            half the time a stutter of 3–6 quick repeats
   hat      chance (0…1) that a click becomes a hi-hat: a burst of random 2.4–4 kHz noise, hatlen seconds
            long (default 0.016~0.05), dying away; hatlo and hathi set its band (default 2400 and 4000 Hz)
+  accent   chance (0…1) that a plain click is pushed: its drive times boost (default 2), up to 1
+  boost    how much louder glitches (and accents) are than the click they replace (default 1 for glitches)
 These draw from their own stream: adding metal= or glitch= to a line changes which clicks ring or glitch, never
 when or how loud the clicks are.
+
+A mix line scales whole layers: "mix drones=1.3 click=0.9" (drones = everything but taps; or name a gesture:
+pass, wash, swell, gate, sweep, tone). The pad's output goes roughly as drive squared, so ×1.4 is about +6 dB.
 
 Amplitudes and levels are absolute drive, 0…1; the server adds everything sounding and never passes 1.
 """
@@ -114,12 +119,13 @@ def expand(t0, gesture, kv, rng, fx):
         hz = clampHz(hz); amp = max(0.0, min(1.0, amp))
         x = min(1.0, max(0.0, (t - t0) / span)) if span > 0 else 0.0
         if "glitch" in kv and fx.random() < kv["glitch"].at(x, fx):
+            boost = kv["boost"].start(fx) if "boost" in kv else 1.0
             if fx.random() < 0.5:                       # a dash: the click held on
-                tone(t, hz, v("dash", "0.04~0.12").at(x, fx), amp * 0.8)
+                tone(t, hz, v("dash", "0.04~0.12").at(x, fx), amp * 0.8 * boost)
             else:                                       # a stutter: a quick burst of repeats
                 n = fx.randint(3, 6); gap = 0.012 + 0.018 * fx.random(); tt = t
                 for k in range(n):
-                    tone(tt, hz * (1 + 0.03 * (2 * fx.random() - 1)), 0.008, amp * 0.85 ** k); tt += gap
+                    tone(tt, hz * (1 + 0.03 * (2 * fx.random() - 1)), 0.008, amp * boost * 0.85 ** k); tt += gap
             return
         if "hat" in kv and fx.random() < kv["hat"].at(x, fx):
             # a hi-hat: a short burst of noise, random high partials changing every 8 ms, dying away
@@ -138,6 +144,8 @@ def expand(t0, gesture, kv, rng, fx):
             for r, w, d in parts:
                 tone(t, hz * r, d, amp * 1.3 * w / total)
             return
+        if "accent" in kv and fx.random() < kv["accent"].at(x, fx):
+            amp = min(1.0, amp * (kv["boost"].start(fx) if "boost" in kv else 2.0))
         out.append(Event(t, "click", "/tone", [hz, 0.008, amp], 1, 0.008))
     if g == "click":
         click(t0, num("hz", 1000), num("amp", 0.5))
@@ -224,12 +232,18 @@ def expand(t0, gesture, kv, rng, fx):
     return out
 
 def read_score(path, seed):
-    events, prev = [], 0.0
+    events, prev, mix = [], 0.0, {}
     for n, raw in enumerate(open(path), 1):
         line = raw.split("#", 1)[0].strip()
         if not line:
             continue
         toks = line.split()
+        if toks[0].lower() == "mix":
+            for tok in toks[1:]:
+                k, _, val = tok.partition("=")
+                try: mix[k.lower()] = float(val)
+                except ValueError: sys.exit("%s line %d: mix takes class=number, e.g. mix drones=1.3\n    %s" % (path, n, raw.rstrip()))
+            continue
         try:
             t = parse_time(toks[0], prev)
             if len(toks) < 2: raise ValueError("a time needs a gesture after it")
@@ -241,7 +255,7 @@ def read_score(path, seed):
             # the gesture's own stream comes from the line without metal/glitch/dash, so adding those keeps every tap
             base = line
             for tok in toks[2:]:
-                if tok.split("=")[0].lower() in ("metal", "glitch", "dash", "hat", "hatlen", "hatlo", "hathi"):
+                if tok.split("=")[0].lower() in ("metal", "glitch", "dash", "hat", "hatlen", "hatlo", "hathi", "accent", "boost"):
                     base = re.sub(r"\s+" + re.escape(tok) + r"(?=\s|$)", "", base, count=1)
             h = hashlib.sha256(("%d|%s" % (seed, base)).encode()).digest()
             hf = hashlib.sha256(("%d|fx|%s" % (seed, line)).encode()).digest()
@@ -250,6 +264,12 @@ def read_score(path, seed):
         except ValueError as e:
             sys.exit("%s line %d: %s\n    %s" % (path, n, e, raw.rstrip()))
         prev = t
+    if mix:   # a mixer: scale each layer's level. drones = everything but the taps
+        where = {"/tone": 2, "/sweep": 3, "/swell": 2, "/gate": 2, "/wash": 2}
+        for e in events:
+            m = mix.get(e.cls, mix.get("drones", 1.0) if e.cls != "click" else 1.0)
+            if m != 1.0 and e.address in where:
+                i = where[e.address]; e.args[i] = min(1.0, e.args[i] * m)
     events.sort(key=lambda e: e.t)
     return events
 
