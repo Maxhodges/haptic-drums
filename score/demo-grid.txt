@@ -1,0 +1,53 @@
+# demo: drive x pitch grid. Each pitch gets 6 groups of 4 identical 8 ms taps, from drive 0.1 to 1.0.
+# 7 pitches from 1 to 4 kHz, about 51 s. Record with --sync (and no limiter in the chain) to map how loud
+# a tap really gets at each pitch and drive. The motor is not linear: at low drive it barely moves.
+
+# --- 1000 Hz
+0:00.0 roll  dur=0.95 hz=1000 amp=0.1 gap=0.25      # 1000 Hz at drive 0.1
+0:01.2 roll  dur=0.95 hz=1000 amp=0.2 gap=0.25      # 1000 Hz at drive 0.2
+0:02.4 roll  dur=0.95 hz=1000 amp=0.3 gap=0.25      # 1000 Hz at drive 0.3
+0:03.6 roll  dur=0.95 hz=1000 amp=0.5 gap=0.25      # 1000 Hz at drive 0.5
+0:04.8 roll  dur=0.95 hz=1000 amp=0.7 gap=0.25      # 1000 Hz at drive 0.7
+0:06.0 roll  dur=0.95 hz=1000 amp=1 gap=0.25      # 1000 Hz at drive 1
+# --- 1260 Hz
+0:07.8 roll  dur=0.95 hz=1260 amp=0.1 gap=0.25      # 1260 Hz at drive 0.1
+0:09.0 roll  dur=0.95 hz=1260 amp=0.2 gap=0.25      # 1260 Hz at drive 0.2
+0:10.2 roll  dur=0.95 hz=1260 amp=0.3 gap=0.25      # 1260 Hz at drive 0.3
+0:11.4 roll  dur=0.95 hz=1260 amp=0.5 gap=0.25      # 1260 Hz at drive 0.5
+0:12.6 roll  dur=0.95 hz=1260 amp=0.7 gap=0.25      # 1260 Hz at drive 0.7
+0:13.8 roll  dur=0.95 hz=1260 amp=1 gap=0.25      # 1260 Hz at drive 1
+# --- 1590 Hz
+0:15.6 roll  dur=0.95 hz=1590 amp=0.1 gap=0.25      # 1590 Hz at drive 0.1
+0:16.8 roll  dur=0.95 hz=1590 amp=0.2 gap=0.25      # 1590 Hz at drive 0.2
+0:18.0 roll  dur=0.95 hz=1590 amp=0.3 gap=0.25      # 1590 Hz at drive 0.3
+0:19.2 roll  dur=0.95 hz=1590 amp=0.5 gap=0.25      # 1590 Hz at drive 0.5
+0:20.4 roll  dur=0.95 hz=1590 amp=0.7 gap=0.25      # 1590 Hz at drive 0.7
+0:21.6 roll  dur=0.95 hz=1590 amp=1 gap=0.25      # 1590 Hz at drive 1
+# --- 2000 Hz
+0:23.4 roll  dur=0.95 hz=2000 amp=0.1 gap=0.25      # 2000 Hz at drive 0.1
+0:24.6 roll  dur=0.95 hz=2000 amp=0.2 gap=0.25      # 2000 Hz at drive 0.2
+0:25.8 roll  dur=0.95 hz=2000 amp=0.3 gap=0.25      # 2000 Hz at drive 0.3
+0:27.0 roll  dur=0.95 hz=2000 amp=0.5 gap=0.25      # 2000 Hz at drive 0.5
+0:28.2 roll  dur=0.95 hz=2000 amp=0.7 gap=0.25      # 2000 Hz at drive 0.7
+0:29.4 roll  dur=0.95 hz=2000 amp=1 gap=0.25      # 2000 Hz at drive 1
+# --- 2520 Hz
+0:31.2 roll  dur=0.95 hz=2520 amp=0.1 gap=0.25      # 2520 Hz at drive 0.1
+0:32.4 roll  dur=0.95 hz=2520 amp=0.2 gap=0.25      # 2520 Hz at drive 0.2
+0:33.6 roll  dur=0.95 hz=2520 amp=0.3 gap=0.25      # 2520 Hz at drive 0.3
+0:34.8 roll  dur=0.95 hz=2520 amp=0.5 gap=0.25      # 2520 Hz at drive 0.5
+0:36.0 roll  dur=0.95 hz=2520 amp=0.7 gap=0.25      # 2520 Hz at drive 0.7
+0:37.2 roll  dur=0.95 hz=2520 amp=1 gap=0.25      # 2520 Hz at drive 1
+# --- 3170 Hz
+0:39.0 roll  dur=0.95 hz=3170 amp=0.1 gap=0.25      # 3170 Hz at drive 0.1
+0:40.2 roll  dur=0.95 hz=3170 amp=0.2 gap=0.25      # 3170 Hz at drive 0.2
+0:41.4 roll  dur=0.95 hz=3170 amp=0.3 gap=0.25      # 3170 Hz at drive 0.3
+0:42.6 roll  dur=0.95 hz=3170 amp=0.5 gap=0.25      # 3170 Hz at drive 0.5
+0:43.8 roll  dur=0.95 hz=3170 amp=0.7 gap=0.25      # 3170 Hz at drive 0.7
+0:45.0 roll  dur=0.95 hz=3170 amp=1 gap=0.25      # 3170 Hz at drive 1
+# --- 4000 Hz
+0:46.8 roll  dur=0.95 hz=4000 amp=0.1 gap=0.25      # 4000 Hz at drive 0.1
+0:48.0 roll  dur=0.95 hz=4000 amp=0.2 gap=0.25      # 4000 Hz at drive 0.2
+0:49.2 roll  dur=0.95 hz=4000 amp=0.3 gap=0.25      # 4000 Hz at drive 0.3
+0:50.4 roll  dur=0.95 hz=4000 amp=0.5 gap=0.25      # 4000 Hz at drive 0.5
+0:51.6 roll  dur=0.95 hz=4000 amp=0.7 gap=0.25      # 4000 Hz at drive 0.7
+0:52.8 roll  dur=0.95 hz=4000 amp=1 gap=0.25      # 4000 Hz at drive 1
