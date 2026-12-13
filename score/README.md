@@ -56,7 +56,7 @@ Any gesture made of clicks (`click`, `clicks`/`scatter`/`roll`, `ratchet`, `boun
 | setting | means |
 |---|---|
 | `metal=0.06` | the chance a click rings like struck metal: four inharmonic partials (1, 1.59, 2.14, 2.65 × its pitch) for 12–24 ms |
-| `hat=0.2` | the chance a click becomes a hi-hat: a burst of random 2.4–4 kHz noise, `hatlen` seconds long (default `0.016~0.05`), dying away |
+| `hat=0.2` | the chance a click becomes a hi-hat: a burst of random 2.4–4 kHz noise (`hatlo`, `hathi` to move it), `hatlen` seconds long (default `0.016~0.05`), dying away |
 | `glitch=0.03` | the chance a click glitches: half the time a dash (held for `dash` seconds, default `0.04~0.12`), half the time a stutter of 3–6 quick repeats |
 
 They draw from their own random stream, so adding them to a line changes which clicks ring or glitch, never
@@ -72,6 +72,8 @@ distance, sent as a chain of 40 ms sweeps with `partials` harmonics.
 
 The piece so far: `mvmt-1.txt` (sketch 2 with metal rings, dashes and stutters; the same as `sketch-3-v1.txt`)
 and `mvmt-2.txt` (tiny cymbals, passing vehicles, a glitter, a shimmer; the same as `sketch-3-v2.txt`).
+`mvmt-2-v2.txt` rebalances mvmt 2 after its first recording: on the Magic Trackpad a tap loses about 12 dB
+between 1.5 and 4 kHz, so v2 keeps the taps lower and harder and the vehicles quieter.
 Revisions get new files (`-v2`, `-v3`…) so a version you liked never changes under you.
 
 Amplitudes and levels are absolute drive, 0 to 1. The server adds everything sounding, keeps the six loudest

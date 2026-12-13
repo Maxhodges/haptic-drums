@@ -40,7 +40,7 @@ Any gesture made of clicks (click, clicks, ratchet, bounce) also takes:
   glitch   chance (0…1) that a click glitches: half the time a dash (held for dash seconds, default 0.04~0.12),
            half the time a stutter of 3–6 quick repeats
   hat      chance (0…1) that a click becomes a hi-hat: a burst of random 2.4–4 kHz noise, hatlen seconds
-           long (default 0.016~0.05), dying away
+           long (default 0.016~0.05), dying away; hatlo and hathi set its band (default 2400 and 4000 Hz)
 These draw from their own stream: adding metal= or glitch= to a line changes which clicks ring or glitch, never
 when or how loud the clicks are.
 
@@ -126,8 +126,9 @@ def expand(t0, gesture, kv, rng, fx):
             n = max(2, min(10, round(v("hatlen", "0.016~0.05").at(x, fx) / 0.008)))
             for k in range(n):
                 g = amp * 1.2 * math.exp(-3.0 * k / n)
+                hlo, hhi = v("hatlo", 2400).at(x, fx), v("hathi", 4000).at(x, fx)
                 for _ in range(3):
-                    tone(t + 0.008 * k, 2400 + 1600 * fx.random(), 0.008, g / 3)
+                    tone(t + 0.008 * k, hlo + (hhi - hlo) * fx.random(), 0.008, g / 3)
             return
         if "metal" in kv and fx.random() < kv["metal"].at(x, fx):
             parts = [m for m in METAL if hz * m[0] <= 4000]
@@ -240,7 +241,7 @@ def read_score(path, seed):
             # the gesture's own stream comes from the line without metal/glitch/dash, so adding those keeps every tap
             base = line
             for tok in toks[2:]:
-                if tok.split("=")[0].lower() in ("metal", "glitch", "dash", "hat", "hatlen"):
+                if tok.split("=")[0].lower() in ("metal", "glitch", "dash", "hat", "hatlen", "hatlo", "hathi"):
                     base = re.sub(r"\s+" + re.escape(tok) + r"(?=\s|$)", "", base, count=1)
             h = hashlib.sha256(("%d|%s" % (seed, base)).encode()).digest()
             hf = hashlib.sha256(("%d|fx|%s" % (seed, line)).encode()).digest()
