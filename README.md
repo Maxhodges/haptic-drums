@@ -61,7 +61,7 @@ against a 16-step kick and comes back round every few bars, the way it does on a
 | arrows or **h j k l** | move the cursor |
 | **space** | toggle the step: off → hit → accent |
 | **p** or return | play / stop |
-| **-** **+** | tempo down / up by 5 (80–150 bpm) |
+| **-** **+** | tempo down / up by 5 (80–150 bpm; the drum & bass preset runs at the cap, 150, not the style's usual 170) |
 | **<** **>** | tempo down / up by 1 |
 | **[** **]** | previous / next sound for this track |
 | **,** **.** | gain down / up for this track, 0–150 % |
@@ -117,9 +117,11 @@ Any sound file macOS can read (wav, aiff, flac, mp3, m4a) can be turned into a s
 ./haptic-drums --import kick.flac 1 --import snare.flac 2
 ```
 
-The motor never sees audio, so a sample is resynthesised: every 4 ms the six strongest partials between
-100 Hz and 4 kHz are kept, and played back frame by frame. Partials below 100 Hz, where the motor is
-silent, are folded up an octave, so a kick keeps its pitch. Two analysis windows keep the attack sharp
+The motor never sees audio, so a sample is resynthesised: the analysis keeps the six strongest partials
+between 100 Hz and 4 kHz every 4 ms, and playback runs at the motor's own pace, each 8 ms frame taking the
+analysis frame for that moment, so the sample plays at its real speed and about every other analysis frame
+is skipped. The fine hop is there so the frame that lands on the attack is the attack. Partials below
+100 Hz, where the motor is silent, are folded up an octave, so a kick keeps its pitch. Two analysis windows keep the attack sharp
 and the low end resolved; a touch of compression keeps the tail audible. Expect a six-partial, lo-fi
 version of the sound: pitched material (kicks, toms, bass notes, chops) survives well, noise is crunchy,
 subs become their first octave up.
@@ -151,6 +153,10 @@ immediate or already past plays at once.
 | `/tone hz seconds [level]` | A steady sine. |
 | `/chord hz1 hz2 … seconds level` | Up to six sines together. The last two numbers are always seconds and level. |
 | `/sample name [level] [speed]` | A patch from patches.json, by name or track. |
+| `/hit voice [velocity]` | One drum hit: a track name (`kick snare hat openhat clap tom`, or `bd sd hh oh cp lt`), a track index 0 to 5, a patch name, or `click`. Velocity 0 to 1. |
+| `/frame seconds hz amp [hz amp …]` | A raw frame: up to six partials held for `seconds`. The motor still gets whole periods of the lowest partial, at least 8 ms, whatever is asked. |
+| `/ratchet from_hz to_hz count seconds [curve] [decay] [velocity]` | `count` bursts over `seconds`, pitch gliding from one to the other. `curve` 1 spaces them evenly, above 1 bunches them toward the end, below 1 toward the start; each burst's level is `decay` times the last. |
+| `/bounce hz first_s ratio [count] [velocity]` | A bouncing ball: bursts whose intervals shrink by `ratio` each time and whose levels fall with them, until `count` or an interval under 8 ms. |
 | `/stop` | Silence, drop what is scheduled, and print how many frames played since the last stop and how many started more than 2 ms late. |
 | `/level x` | Master level, 0 to 1. The motor is never driven past 1. |
 
@@ -159,6 +165,8 @@ haptic-sweep. `click` is one 8 ms burst of 1 kHz, the click haptic-sweep measure
 base waveform on its own makes no sound). Timing, from send.py's bar, melody and sweep on a MacBook Pro:
 783 frames, none started more than 2 ms late, every event within a millisecond of its timetag.
 
+[pd/README.md](pd/README.md) does the same for Pure Data: `pd/first.pd` is a metro sending `/hit kick 1`
+plus a ratchet and a bounce, standalone in plugdata or as a plugin inside Bitwig.
 [strudel/README.md](strudel/README.md) goes from a fresh Strudel tab to the motor playing: Strudel's own
 relay (`npx @strudel/osc`, which needs Node 18 or newer) turns its WebSocket output into these UDP messages,
 and [strudel/first.js](strudel/first.js) is a pattern to start from.
@@ -255,7 +263,30 @@ show up after the built-in sounds when you cycle with `[` and `]`. Edit or delet
 
 ## What the motor measures as
 
-Two phone recordings of `haptic-sweep` on a MacBook Pro (December 2025, an air gap, so levels are rough):
+The conclusions, as they stand on 13 December 2026. The log they come from follows, in the order the
+measurements were made, with the entries later results overturned marked as superseded.
+
+- **Timing.** One motor call takes 3.75 ms and about one in ten takes 9 ms, so frames are 8 ms or longer
+  and always a whole number of the tone's periods; a frame shorter than one period stalls the driver.
+  Frames are scheduled on the wall clock from their planned start, so a 9 ms call delays only its own frame
+  by a millisecond and the next one starts on time; nothing accumulates. haptic-server counts a frame as
+  late when it starts more than 2 ms after its time and reports the count on `/stop` (none in its tests),
+  and it refuses to shorten a frame below one period of the lowest tone it carries.
+- **Pitch** reads best from F#3 to F#4 (185 to 370 Hz) on the built-in pad. Above 450 Hz a note is heard
+  an octave up, because its second harmonic lands on a plate mode and is louder than the note; below about
+  230 Hz the motor is a click train that rings the plate rather than a pitched instrument through the air.
+  The firmware quantises frequency near 1 kHz in steps of about 40 Hz.
+- **The plate's modes** on the built-in pad are near 330, 390, 1080, 1250, 1540 and 1920 Hz (also 850,
+  2300, 2540, 2920 Hz), each ringing 0.4 to 0.7 s. A Magic Trackpad is different: loud from 100 to 320 Hz,
+  modes at 740, 968, 1130, 1709 and 2126 Hz, fading above 2.2 kHz (`analysis/magic-trackpad-response.csv`).
+- **Drive.** The drive curve is off by default; `--curve` turns it on. What it applies when on is the
+  table in `drums.swift`: 60% up to 600 Hz, 35% at 1.5 kHz, 70% from 2 kHz. The earlier rules in the log
+  ("full drive for the low notes", "a third from 300 Hz to 1.5 kHz", "half drive from 350 to 600 Hz") are
+  superseded by it.
+
+### The log
+
+Two phone recordings of `haptic-sweep` on a MacBook Pro (December 2026, an air gap, so levels are rough):
 
 - **The plate has strong resonances**, and they dominate what reaches the air. The loudest is around
   220 to 265 Hz; others sit near 330, 385, 850, 1080, 1250, 1540, 1920, 2300, 2540, 2920, 3460 and 3850 Hz.
@@ -297,7 +328,8 @@ Two phone recordings of `haptic-sweep` on a MacBook Pro (December 2025, an air g
 - **`haptic-midi --fit`** moves every note by octaves into G3 to C5 and picks, from the note map below, the
   octave that plays best, preferring to stay in the octave the previous note chose so phrases keep their
   shape. For the Aria's melody that means an octave down with A3, E3 and D3 folded back up.
-- **Note map, D3 to C5** (chromatic scale, 0.75 s a note, through the drive curve, phone recording).
+- **Note map, D3 to C5** (chromatic scale, 0.75 s a note, through the drive curve, phone recording; the
+  "half drive from 350 to 600 Hz" at the end is superseded by the 60% result above).
   Clean, the note at least 6 dB above any plate mode: E4, F4, F#4, A#4, B4. Note wins but coloured: A4.
   Marginal, a mode within 6 dB of the note: G3, G#3, A#3, B3, C4, C#4, D4, D#4, G4, C5. Lost, a mode
   louder than the note: D3, D#3, E3, F3, F#3, A3 (all to the 322 to 369 Hz modes, which the frame restarts
@@ -311,10 +343,11 @@ Two phone recordings of `haptic-sweep` on a MacBook Pro (December 2025, an air g
   `haptic-sweep --frames` plays the test.
 - **The drive curve is off by default** (`--curve` turns it on in haptic-drums, haptic-midi and the sweep tests):
   the raw signal is more expressive and interesting, and the curve is kept for when a tune has to be in tune.
-- **The measured drive curve** from the measurement below: 60% up to 600 Hz, 35% from
+- **The measured drive curve**, the one that is live when `--curve` is on: 60% up to 600 Hz, 35% from
   600 Hz to 1.5 kHz, up to 70% by 2 kHz. `haptic-midi --curve` turns it on.
 - **Drive level matters, differently in each register** (five tones, each at six drive levels, phone
-  recording). At 400 Hz full drive is badly distorted: the 2nd harmonic ends up 14 dB above the note and
+  recording; the rule at the end, full drive low and a third in the middle, is superseded by the 60%
+  result and the drive curve above). At 400 Hz full drive is badly distorted: the 2nd harmonic ends up 14 dB above the note and
   the 850 Hz mode 21 dB above it, while at 20 to 35% drive the note is the loudest thing by a margin.
   At 1 kHz the 2nd harmonic sits 9 dB above the note at every level (the plate radiates 2 kHz far better
   than 1 kHz) and full drive only compresses. At 2 kHz the note dominates at every level; 70% is the
@@ -331,7 +364,8 @@ Two phone recordings of `haptic-sweep` on a MacBook Pro (December 2025, an air g
   length. Creating the actuation is free; `MTActuationActuate` is the cost. Frames of 4 ms therefore
   cannot keep time (the sweep ran 10 to 20% slow), frames of 10 ms can. A 4 ms frame at 100 Hz, shorter
   than one period, stalls the driver for up to a second. Calls do not queue: a new actuation returns at
-  once and replaces the old one.
+  once and replaces the old one. The occasional 9 ms call is absorbed by scheduling every frame from its
+  planned start on the wall clock: that frame runs a millisecond late, the next starts on time.
 
 ## How it works
 

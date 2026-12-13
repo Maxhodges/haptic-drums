@@ -36,6 +36,24 @@
 //   /chord hz1 hz2 … seconds level         up to six sines together. The last two numbers are always
 //                                          seconds and level.
 //   /sample name [level] [speed]           a patch from patches.json, by name or track as for s above.
+//   /hit voice [velocity]                  one drum hit: voice is a track name (kick, snare, hat, openhat,
+//                                          clap, tom, or bd sd hh oh cp lt), a track index 0…5, a patch name,
+//                                          or click. Velocity 0…1, default 1.
+//   /frame seconds hz amp [hz amp …]       a raw frame, for Ikeda-style work: up to six sine partials held
+//                                          for `seconds`, amps 0…1. The motor is driven in frames that are
+//                                          whole periods of the lowest partial and at least 8 ms, whatever
+//                                          the sender asks: a frame shorter than a period stalls the driver.
+//   /ratchet from_hz to_hz count seconds [curve] [decay] [velocity]
+//                                          a train of `count` 8 ms bursts over `seconds`. Pitch glides from
+//                                          from_hz to to_hz. curve shapes the timing: 1 even, above 1 the
+//                                          bursts bunch toward the end (accelerating), below 1 toward the
+//                                          start. decay multiplies each burst's level by itself again
+//                                          (0.9: the tenth burst is 0.35 of the first). Default 1, 1, 1.
+//   /bounce hz first_s ratio [count] [velocity]
+//                                          a bouncing ball: bursts at hz whose intervals shrink by `ratio`
+//                                          each time (0.8: 200, 160, 128 ms …) and whose levels fall with
+//                                          them. It stops after `count` bounces (default 40) or when the
+//                                          interval is under 8 ms.
 //   /stop                                  silence everything, drop what is scheduled, and print how many
 //                                          frames played since the last stop, over how long, and how many
 //                                          ran late (started more than 2 ms after their time).
@@ -434,9 +452,15 @@ func schedulerLoop() {
             mix += s.tones(age)
             if let f = s.frame { frame = max(frame, f(age)) }
         }
-        if let nextAt { let dt = nextAt - t; if dt > 0.0035, dt < frame { frame = dt } }
         mix.sort { $0.amp > $1.amp }
         let use = Array(mix.prefix(6))
+        if let nextAt {
+            // Shorten the frame to land the next event on time, but never below one period of the lowest
+            // tone: a frame shorter than a period stalls the driver for up to a second (see the README).
+            let dt = nextAt - t
+            let period = use.map { 1 / max($0.hz, 1) }.max() ?? 0
+            if dt > max(0.0035, period), dt < frame { frame = dt }
+        }
         let total = use.reduce(0) { $0 + $1.amp }
         if total > 0.01 { play(use, ms: frame * 1000, level: Float(min(1, total * level))) }
         t += frame
@@ -491,6 +515,27 @@ func logSweep(from: Double, to: Double, at t0: Double, level: Double, seconds: D
     let a = clampHz(from), b = clampHz(to)
     func at(_ age: Double) -> Double { a * pow(b / a, min(1, max(0, age / seconds))) }
     return Sounding(name: "sweep", t0: t0, ring: seconds, frame: { age in frameLength(at(age)) }) { age in [(at(age), level)] }
+}
+
+/// A raw frame: these partials held for `seconds`. Frames are whole periods of the lowest partial, at
+/// least 8 ms, so no partial is ever cut shorter than one period.
+func rawFrame(_ tones: Tones, at t0: Double, seconds: Double) -> Sounding {
+    let fixed: Tones = tones.map { (clampHz($0.hz), min(1, max(0, $0.amp))) }
+    let lowest = fixed.map { $0.hz }.min() ?? 1000
+    return Sounding(name: "frame", t0: t0, ring: seconds, frame: { _ in frameLength(lowest) }) { _ in fixed }
+}
+/// The burst times of a ratchet: `count` bursts over `seconds`, spaced by a power curve (1 even, above 1
+/// bunching toward the end, below 1 toward the start).
+func ratchetTimes(count: Int, seconds: Double, curve: Double) -> [Double] {
+    let n = max(1, count), c = max(0.1, min(10, curve))
+    return (0..<n).map { seconds * pow(Double($0) / Double(n), c) }
+}
+/// The hit times of a bouncing ball: intervals shrink by `ratio` until under 8 ms or `count` is reached.
+func bounceTimes(first: Double, ratio: Double, count: Int) -> [Double] {
+    var out: [Double] = [0], t = 0.0, dt = max(0.008, first)
+    let r = max(0.05, min(0.999, ratio))
+    while out.count < max(1, count), dt >= 0.008 { t += dt; out.append(t); dt *= r }
+    return out
 }
 
 var lineLock = NSLock()
@@ -559,6 +604,50 @@ func handle(_ m: OSCMessage, timetag: UInt64?) {
         guard let p = findPatch(name, 0) else { return line(stamp(t0) + "sample \"\(name)\": no such patch") }
         line(stamp(t0) + "sample \"\(p.name)\"  level \(fmt(level))" + (speed != 1 ? "  speed \(fmt(speed))" : ""))
         enqueue(patchSound(p, at: t0, gain: level, speed: speed, cut: nil))
+    case "/hit":
+        guard let first = m.args.first else { return line(stamp(t0) + "/hit needs a voice [velocity]") }
+        let voice: String
+        var isName = false
+        if case .string(let name) = first { voice = name; isName = true }
+        else if let i = first.number, i >= 0, Int(i) < trackNames.count { voice = trackNames[Int(i)] }
+        else { return line(stamp(t0) + "/hit: voice must be a name or a track index 0…5") }
+        let vi = isName ? 0 : 1
+        let velocity = nums.count > vi ? min(1, max(0, nums[vi])) : 1
+        if key(voice) == "click" {
+            line(stamp(t0) + "hit click  velocity \(fmt(velocity))")
+            enqueue(click(1000, at: t0, gain: velocity))
+        } else if let p = findPatch(voice, 0) {
+            line(stamp(t0) + "hit \(voice) \"\(p.name)\"  velocity \(fmt(velocity))")
+            enqueue(patchSound(p, at: t0, gain: velocity, speed: 1, cut: nil))
+        } else {
+            line(stamp(t0) + "hit \(voice): no such voice or patch")
+        }
+    case "/frame":
+        guard nums.count >= 3 else { return line(stamp(t0) + "/frame needs seconds hz amp [hz amp …]") }
+        var tones: Tones = []
+        var i = 1
+        while i + 1 < nums.count, tones.count < 6 { tones.append((nums[i], nums[i + 1])); i += 2 }
+        let seconds = max(0.008, nums[0])
+        line(stamp(t0) + "frame \(fmt(seconds, 3)) s  " + tones.map { "\(fmt($0.hz, 0)) Hz × \(fmt($0.amp))" }.joined(separator: ", "))
+        enqueue(rawFrame(tones, at: t0, seconds: seconds))
+    case "/ratchet":
+        guard nums.count >= 4 else { return line(stamp(t0) + "/ratchet needs from_hz to_hz count seconds [curve] [decay] [velocity]") }
+        let a = clampHz(nums[0]), b = clampHz(nums[1]), count = max(1, min(200, Int(nums[2]))), seconds = max(0.008, nums[3])
+        let curve = nums.count > 4 ? nums[4] : 1, decay = nums.count > 5 ? min(1, max(0, nums[5])) : 1
+        let velocity = nums.count > 6 ? min(1, max(0, nums[6])) : 1
+        let times = ratchetTimes(count: count, seconds: seconds, curve: curve)
+        line(stamp(t0) + "ratchet \(count) bursts \(fmt(a, 0)) → \(fmt(b, 0)) Hz over \(fmt(seconds)) s  curve \(fmt(curve))  decay \(fmt(decay))  velocity \(fmt(velocity))")
+        for (k, at) in times.enumerated() {
+            let x = count > 1 ? Double(k) / Double(count - 1) : 0
+            enqueue(click(a * pow(b / a, x), at: t0 + at, gain: velocity * pow(decay, Double(k))))
+        }
+    case "/bounce":
+        guard nums.count >= 3 else { return line(stamp(t0) + "/bounce needs hz first_s ratio [count] [velocity]") }
+        let f = clampHz(nums[0]), count = nums.count > 3 ? max(1, min(200, Int(nums[3]))) : 40
+        let velocity = nums.count > 4 ? min(1, max(0, nums[4])) : 1
+        let times = bounceTimes(first: nums[1], ratio: nums[2], count: count)
+        line(stamp(t0) + "bounce \(times.count) hits at \(fmt(f, 0)) Hz, \(fmt(nums[1] * 1000, 0)) ms × \(fmt(nums[2])) each time, \(fmt(times.last ?? 0)) s in all  velocity \(fmt(velocity))")
+        for (k, at) in times.enumerated() { enqueue(click(f, at: t0 + at, gain: velocity * pow(max(0.05, min(0.999, nums[2])), Double(k)))) }
     case "/stop":
         cond.lock()
         clearAll = true
