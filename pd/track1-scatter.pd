@@ -8,7 +8,7 @@
 #X msg 340 140 180;
 #X msg 420 140 100;
 #X msg 500 140 0.1;
-#X msg 580 140 0.4;
+#X msg 580 140 1;
 #X floatatom 260 180 6 0 0 0 - - - 0;
 #X floatatom 340 180 6 0 0 0 - - - 0;
 #X floatatom 420 180 6 0 0 0 - - - 0;

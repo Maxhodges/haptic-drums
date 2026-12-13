@@ -54,7 +54,8 @@ The piece is the trackpad learning what it can do, one parameter per track. Each
 built on one shared abstraction, and sends `/tone` clicks to the server. Track 1 is `track1-scatter.pd`:
 isolated 8 ms clicks at the edge of perception that slowly start to relate to each other.
 
-Run it: start `./haptic-server --external`, open the patch (it connects and sends `/level 0.4`), start
+Run it: start `./haptic-server --external`, open the patch (it connects and sends `/level 1`: the track's amplitudes are
+absolute, and an 8 ms click at 0.1 is about where the Magic Trackpad starts to move at 2 kHz), start
 recording, click `start`. It runs for `length s` (180) and stops by itself. `stop` halts it early. `start`
 reseeds, so the same seed gives the same take; change `seed` for another take and keep the number in the
 file name (`track1-seed3.wav`). `click floor` is the quietest click that still reads on your recording:
