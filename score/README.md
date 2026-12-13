@@ -70,7 +70,9 @@ car, 80 a fast train), `dist` the closest distance in metres, `at` when it is cl
 receding, 1 still arriving). The pitch falls through the pass by the real Doppler shift and the loudness follows
 distance, sent as a chain of 40 ms sweeps with `partials` harmonics.
 
-`sketch-2.txt` is movement 1; `sketch-3.txt` is movement 2: tiny cymbals, passing vehicles, a glitter, a shimmer.
+The piece so far: `mvmt-1.txt` (sketch 2 with metal rings, dashes and stutters; the same as `sketch-3-v1.txt`)
+and `mvmt-2.txt` (tiny cymbals, passing vehicles, a glitter, a shimmer; the same as `sketch-3-v2.txt`).
+Revisions get new files (`-v2`, `-v3`…) so a version you liked never changes under you.
 
 Amplitudes and levels are absolute drive, 0 to 1. The server adds everything sounding, keeps the six loudest
 partials in each 8 ms frame, and never passes 1; `--dry` reports the most partials sounding at once. Clicks,
