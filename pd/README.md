@@ -9,7 +9,7 @@ Pd externals: `oscformat` and `netsend` are in vanilla Pd and in plugdata.
    download at plugdata.org. Vanilla Pd 0.46 or newer works too.
 2. In a terminal, in this folder: `./haptic-server` (add `--external` for a Magic Trackpad, and send
    `/level 0.3` first on that pad, since full drive on it is painful). Mute the Mac.
-3. Open `first.pd`. On load it connects to localhost 57120 and starts a metro: a kick every beat at
+3. Open `first.pd`. On load it connects to 127.0.0.1 port 57120 and starts a metro: a kick every beat at
    120 bpm. The server prints each hit as it plays. Click `0` to stop the metro, `1` to start it.
 4. The two message boxes on the right send one gesture each: a ratchet and a bouncing ball.
 
@@ -18,12 +18,14 @@ README's OSC section and at the top of `server.swift`; the patch uses three of t
 
 | In the patch | OSC it sends |
 |---|---|
-| `kick 1` → `[oscformat hit]` | `/hit kick 1.0` |
+| `list kick 1` → `[oscformat hit]` | `/hit kick 1.0` |
 | `300 1800 16 1 2 0.9 1` → `[oscformat ratchet]` | `/ratchet 300 1800 16 1 2 0.9 1`: sixteen bursts over 1 s, 300 → 1800 Hz, bunching toward the end, each 0.9 of the last |
 | `740 0.2 0.8 20 1` → `[oscformat bounce]` | `/bounce 740 0.2 0.8 20 1`: a ball at 740 Hz, 200 ms then 160, 128 … until under 8 ms |
 
 `[oscformat hit]` turns a list into the OSC message `/hit`, with symbols as strings and numbers as
-floats, which is what the server expects. `[list prepend send]` → `[list trim]` → `[netsend -u -b]` is
+floats, which is what the server expects. It wants a list: a message box starting with a word, like
+`kick 1`, sends a message whose selector is `kick`, and oscformat answers "no method for 'kick'", so the box
+says `list kick 1`. A box starting with a number is already a list. `[list prepend send]` → `[list trim]` → `[netsend -u -b]` is
 how vanilla Pd sends bytes over UDP. Any sender may be running at once; the server does not care who sent
 what.
 
@@ -38,7 +40,7 @@ is the point of doing it here rather than with MIDI CCs: `/ratchet` has seven.
 ## Troubleshooting
 
 - Nothing plays and the server prints nothing: the port. `netsend` must have received
-  `connect localhost 57120` (the patch sends it on load; click the message box to resend) and the server
+  `connect 127.0.0.1 57120` (the patch sends it on load; click the message box to resend) and the server
   must be on 57120 (its default; `--port` changes it, and Strudel's relay uses the same port).
 - The server prints the event but the pad is silent: the Mac's other trackpad is being driven. `--external`
   picks a Magic Trackpad; without it the built-in pad plays.

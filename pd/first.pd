@@ -1,9 +1,9 @@
 #N canvas 80 80 620 420 12;
 #X obj 30 20 loadbang;
-#X msg 30 60 connect localhost 57120;
+#X msg 30 60 connect 127.0.0.1 57120;
 #X msg 230 60 1;
 #X obj 230 100 metro 500;
-#X msg 230 140 kick 1;
+#X msg 230 140 list kick 1;
 #X obj 230 180 oscformat hit;
 #X obj 30 260 list prepend send;
 #X obj 30 300 list trim;
