@@ -66,6 +66,7 @@ What it does, as the position runs 0 → 1 over the length:
 | | first third | middle third | last third |
 |---|---|---|---|
 | gap before a click | `gap min` – `gap max` s (0.2 – 2, live) | same | same |
+| short gaps | `short share` (0.8) of the gaps are squeezed under 0.5 s, ramping up over the first 30 s | same | same |
 | frequency | 1900 – 2100 Hz | widens to 150 – 4000 Hz (log ramp) | stays wide |
 | amplitude | floor only | ceiling rises to 0.8, most draws stay faint | same |
 | stickiness | 0 | 0 | rises 0 → 0.7 |
