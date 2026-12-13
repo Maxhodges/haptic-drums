@@ -1,0 +1,58 @@
+# Daisy Bell (Harry Dacre, 1892), the chorus. Public domain.
+# note  beats  what the voice says        # the lyric
+bpm 120
+
+G4 3  day      # Dai-
+E4 3  zee      # -sy,
+C4 3  day      # Dai-
+G3 3  zee      # -sy,
+A3 1  give     # give
+B3 1  me       # me
+C4 1  your     # your
+A3 2  an       # an-
+C4 1  sir      # -swer
+G3 6  do       # do.
+
+D4 3  I'm      # I'm
+G4 3  half     # half
+E4 3  cray     # cra-
+C4 3  zee      # -zy,
+A3 1  all      # all
+B3 1  for      # for
+C4 1  the      # the
+D4 2  love     # love
+E4 1  of       # of
+D4 6  you      # you.
+
+E4 1  it       # It
+F4 1  won't    # won't
+E4 1  be       # be
+D4 1  a        # a
+G4 2  sty      # sty-
+E4 1  lish     # -lish
+D4 1  mar      # mar-
+C4 5  ridge    # -riage,
+D4 1  I        # I
+E4 2  can't    # can't
+C4 1  a        # af-
+A3 2  ford     # -ford
+C4 1  a        # a
+A3 1  car      # car-
+G3 5  ridge    # -riage,
+
+G3 1  but      # but
+C4 2  you'll   # you'll
+E4 1  look     # look
+D4 2  sweet    # sweet
+G3 1  up       # up-
+C4 2  on       # -on
+E4 1  the      # the
+D4 3  seat     # seat
+E4 1  of       # of
+F4 1  a        # a
+G4 1  buy      # bi-
+E4 1  sick     # -cy-
+C4 1  kul      # -cle
+D4 2  built    # built
+G3 1  for      # for
+C4 6  two      # two.

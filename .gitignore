@@ -26,3 +26,5 @@ gen-*.csv
 analysis/ringdown
 gen-*.wav
 *-by-class/
+haptic-sing
+haptic-sing.new

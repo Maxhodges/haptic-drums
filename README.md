@@ -182,6 +182,15 @@ and [strudel/first.js](strudel/first.js) is a pattern to start from.
 `0:12 roll dur=3 hz=900>1600 amp=0.2>0.7 gap=0.25>0.03` plays live on the pad through haptic-server, and the
 recording of the pad is the piece. `score/sketch-1.txt` is a 30-second example.
 
+## Singing
+
+`./haptic-sing songs/daisy.txt --external` sings words to a tune. A song is one line per note: the note, its
+length in beats and what macOS's voice should say (`G4 3 day`). Each syllable is spoken by `say`, its two
+strongest formants are found every 10 ms (nospeaker's method and analysis code, MIT license, by Cody Collier),
+the vowel is stretched to fill the note, and the motor plays the formants restarted at the note's pitch, so the
+buzz carries the tune. Options: `--voice <name>`, `--bpm <n>`, `--transpose <semitones>`, `--level <0…1>`.
+`songs/daisy.txt` is the chorus of Daisy Bell (1892).
+
 ## Random sounds
 
 `haptic-gen` plays batches of random sounds to record as raw material for a DAW, with a contact mic on the
