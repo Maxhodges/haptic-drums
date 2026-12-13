@@ -157,6 +157,9 @@ immediate or already past plays at once.
 | `/frame seconds hz amp [hz amp …]` | A raw frame: up to six partials held for `seconds`. The motor still gets whole periods of the lowest partial, at least 8 ms, whatever is asked. |
 | `/ratchet from_hz to_hz count seconds [curve] [decay] [velocity]` | `count` bursts over `seconds`, pitch gliding from one to the other. `curve` 1 spaces them evenly, above 1 bunches them toward the end, below 1 toward the start; each burst's level is `decay` times the last. |
 | `/bounce hz first_s ratio [count] [velocity]` | A bouncing ball: bursts whose intervals shrink by `ratio` each time and whose levels fall with them, until `count` or an interval under 8 ms. |
+| `/swell hz seconds level [attack] [release] [partials] [tilt] [undulate] [undrate] [drift]` | A long tone that takes seconds to arrive and leave, harmonic partials, a slow undulation, a pitch drift. |
+| `/gate hz seconds level rate [duty] [depth] [ramp] [attack] [release] [soft]` | A tone chopped `rate` times a second, the rate gliding to rate × ramp, hard or soft edged. |
+| `/wash hz seconds level [width] [density] [attack] [release] [partials]` | A texture of random frequencies in a band around hz, its density swelling to the middle and falling. |
 | `/stop` | Silence, drop what is scheduled, and print how many frames played since the last stop and how many started more than 2 ms late. |
 | `/level x` | Master level, 0 to 1. The motor is never driven past 1. |
 
@@ -172,6 +175,12 @@ will share.
 [strudel/README.md](strudel/README.md) goes from a fresh Strudel tab to the motor playing: Strudel's own
 relay (`npx @strudel/osc`, which needs Node 18 or newer) turns its WebSocket output into these UDP messages,
 and [strudel/first.js](strudel/first.js) is a pattern to start from.
+
+## Scores
+
+[score/README.md](score/README.md): compose in gestures instead of placing notes. A text score of lines like
+`0:12 roll dur=3 hz=900>1600 amp=0.2>0.7 gap=0.25>0.03` plays live on the pad through haptic-server, and the
+recording of the pad is the piece. `score/sketch-1.txt` is a 30-second example.
 
 ## Random sounds
 

@@ -1,0 +1,271 @@
+"""Compose in gestures: a text score becomes timed events, played live on the trackpad through haptic-server.
+Record the pad as it plays; the score file is the composition.
+
+    python3 -I score/score.py score/sketch-1.txt --dry           list the events, check the six-partial budget
+    python3 -I score/score.py score/sketch-1.txt                 play it on the pad (haptic-server must be running)
+
+Options: --seed N (default 1)  --from SECONDS  --countdown SECONDS (default 3)  --level X (default 1)
+         --sync (three 1 kHz clicks before and after, for lining a recording up)  --port N (default 57120)
+
+A score line is a time, a gesture and key=value settings; # starts a comment.
+
+    0:06   swell  hz=160 dur=12 level=0.5 attack=4 release=4
+    +4     clicks dur=5 hz=150~4000 amp=0.1~0.6 gap=1~0.15
+
+The time is seconds, m:ss.s, or +N after the previous line's time. A value is a number; lo~hi draws at random
+between them for each event; a>b ramps from a to b over the gesture's dur; the two combine:
+gap=0.5~2>0.05~0.2 is a random gap whose range tightens over the gesture. Frequencies, gaps, rates and
+amplitudes are drawn and ramped on a log scale, the rest linearly. Each line has its own random stream (from
+--seed and the line's text), so editing one line never changes the others.
+
+Gestures and their settings (defaults in brackets):
+  click    hz amp[0.5]                                       one 8 ms click
+  clicks   dur hz[1000] amp[0.3] gap[0.5] or rate (per s), stick[0] mut[0.15]
+           a stream of clicks. stick is the chance a click repeats the last one nudged by up to ±mut instead
+           of a fresh draw: runs of about 1 / (1 − stick). Aliases: scatter, roll.
+  ratchet  from to count[16] dur[1] curve[1] decay[1] amp[1]  bursts gliding in pitch, bunching by curve
+  bounce   hz first[0.2] ratio[0.8] count[40] amp[1]           a bouncing ball
+  tone     hz dur level[0.5]                                  a steady sine
+  sweep    from to dur level[0.5]                             a log sweep
+  swell    hz dur level[0.4] attack release partials[1] tilt[0.5] undulate[0] undrate[0.2] drift[0]
+  gate     hz dur level[0.5] rate[6] duty[0.5] depth[1] ramp[1] attack[0.1] release soft[0]
+  wash     hz dur level[0.4] width[2] density[0.6] attack release partials[1]
+
+Amplitudes and levels are absolute drive, 0…1; the server adds everything sounding and never passes 1.
+"""
+import hashlib, random, socket, struct, sys, time
+
+LOG = {"hz", "from", "to", "gap", "rate", "amp", "level", "first"}
+
+# ---------------------------------------------------------------- values
+
+class Value:
+    """n | lo~hi | a>b, each side n or lo~hi."""
+    def __init__(self, text, key):
+        self.log = key in LOG
+        parts = text.split(">")
+        if len(parts) > 2:
+            raise ValueError("%s=%s: one > at most" % (key, text))
+        self.ends = [self._side(p, key, text) for p in parts]
+        if len(self.ends) == 1:
+            self.ends.append(self.ends[0])
+    @staticmethod
+    def _side(p, key, text):
+        lo, _, hi = p.partition("~")
+        try:
+            a = float(lo); b = float(hi) if hi else a
+        except ValueError:
+            raise ValueError("%s=%s is not a number, lo~hi or a>b" % (key, text))
+        return (a, b)
+    def at(self, x, rng):
+        (a0, b0), (a1, b1) = self.ends
+        if self.log and min(a0, b0, a1, b1) > 0:
+            lo = a0 * (a1 / a0) ** x; hi = b0 * (b1 / b0) ** x
+            return lo if lo == hi else lo * (hi / lo) ** rng.random()
+        lo = a0 + (a1 - a0) * x; hi = b0 + (b1 - b0) * x
+        return lo if lo == hi else lo + (hi - lo) * rng.random()
+    def start(self, rng):
+        return self.at(0, rng)
+
+def parse_time(tok, prev):
+    if tok.startswith("+"):
+        return prev + float(tok[1:])
+    if ":" in tok:
+        m, s = tok.split(":")
+        return int(m) * 60 + float(s)
+    return float(tok)
+
+# ---------------------------------------------------------------- events
+
+class Event:
+    """One server message at time t; partials and length are for the six-partial budget."""
+    def __init__(self, t, cls, address, args, partials, length):
+        self.t, self.cls, self.address, self.args = t, cls, address, args
+        self.partials, self.length = partials, length
+
+def clampHz(x):
+    return min(4000.0, max(100.0, x))
+
+def expand(t0, gesture, kv, rng):
+    g = gesture.lower()
+    v = lambda k, d: (kv[k] if k in kv else Value(str(d), k))
+    def num(k, d): return v(k, d).start(rng)
+    out = []
+    def click(t, hz, amp):
+        hz = clampHz(hz); amp = max(0.0, min(1.0, amp))
+        out.append(Event(t, "click", "/tone", [hz, 0.008, amp], 1, 0.008))
+    if g == "click":
+        click(t0, num("hz", 1000), num("amp", 0.5))
+    elif g in ("clicks", "scatter", "roll"):
+        dur = num("dur", 4)
+        if dur <= 0: raise ValueError("clicks needs dur > 0")
+        stick, mut = num("stick", 0), num("mut", 0.15)
+        hzv, ampv = v("hz", 1000), v("amp", 0.3)
+        if "rate" in kv:
+            gapof = lambda x: 1.0 / max(0.1, kv["rate"].at(x, rng))
+        else:
+            gv = v("gap", 0.5); gapof = lambda x: gv.at(x, rng)
+        t, last = 0.0, None
+        while t < dur and len(out) < 20000:
+            x = t / dur
+            if last and rng.random() < stick:
+                hz, amp, gap = (q * (1 + mut * (2 * rng.random() - 1)) for q in last)
+            else:
+                hz, amp, gap = hzv.at(x, rng), ampv.at(x, rng), gapof(x)
+            gap = max(0.008, gap)
+            click(t0 + t, hz, amp)
+            last = (hz, amp, gap)
+            t += gap
+    elif g == "ratchet":
+        a, b = clampHz(num("from", 300)), clampHz(num("to", 1800))
+        n = max(1, int(num("count", 16))); dur = max(0.008, num("dur", 1))
+        c = max(0.1, min(10, num("curve", 1))); dec = num("decay", 1); amp = num("amp", 1)
+        for k in range(n):
+            x = k / (n - 1) if n > 1 else 0
+            click(t0 + dur * (k / n) ** c, a * (b / a) ** x, amp * dec ** k)
+    elif g == "bounce":
+        hz = num("hz", 740); dt = max(0.008, num("first", 0.2)); r = max(0.05, min(0.999, num("ratio", 0.8)))
+        n = int(num("count", 40)); amp = num("amp", 1); t, k = 0.0, 0
+        while k < n and dt >= 0.008 or k == 0:
+            click(t0 + t, hz, amp * r ** k); t += dt; dt *= r; k += 1
+            if k >= n: break
+    elif g == "tone":
+        hz, dur, lev = num("hz", 440), num("dur", 1), num("level", 0.5)
+        out.append(Event(t0, "tone", "/tone", [hz, dur, lev], 1, dur))
+    elif g == "sweep":
+        a, b, dur, lev = num("from", 200), num("to", 2000), num("dur", 2), num("level", 0.5)
+        out.append(Event(t0, "sweep", "/sweep", [a, b, dur, lev], 1, dur))
+    elif g == "swell":
+        hz, dur = num("hz", 200), num("dur", 8)
+        args = [hz, dur, num("level", 0.4), num("attack", dur / 4), num("release", dur / 4), num("partials", 1),
+                num("tilt", 0.5), num("undulate", 0), num("undrate", 0.2), num("drift", 0)]
+        out.append(Event(t0, "swell", "/swell", args, int(args[5]), dur))
+    elif g == "gate":
+        hz, dur = num("hz", 400), num("dur", 4)
+        args = [hz, dur, num("level", 0.5), num("rate", 6), num("duty", 0.5), num("depth", 1), num("ramp", 1),
+                num("attack", 0.1), num("release", dur / 4), num("soft", 0)]
+        out.append(Event(t0, "gate", "/gate", args, 1, dur))
+    elif g == "wash":
+        hz, dur = num("hz", 400), num("dur", 8)
+        args = [hz, dur, num("level", 0.4), num("width", 2), num("density", 0.6), num("attack", dur / 3),
+                num("release", dur / 3), num("partials", 1)]
+        out.append(Event(t0, "wash", "/wash", args, int(args[7]), dur))
+    else:
+        raise ValueError("no gesture called %s" % gesture)
+    return out
+
+def read_score(path, seed):
+    events, prev = [], 0.0
+    for n, raw in enumerate(open(path), 1):
+        line = raw.split("#", 1)[0].strip()
+        if not line:
+            continue
+        toks = line.split()
+        try:
+            t = parse_time(toks[0], prev)
+            if len(toks) < 2: raise ValueError("a time needs a gesture after it")
+            kv = {}
+            for tok in toks[2:]:
+                k, eq, val = tok.partition("=")
+                if not eq: raise ValueError("%s is not key=value" % tok)
+                kv[k.lower()] = Value(val, k.lower())
+            h = hashlib.sha256(("%d|%s" % (seed, line)).encode()).digest()
+            events += expand(t, toks[1], kv, random.Random(int.from_bytes(h[:8], "big")))
+        except ValueError as e:
+            sys.exit("%s line %d: %s\n    %s" % (path, n, e, raw.rstrip()))
+        prev = t
+    events.sort(key=lambda e: e.t)
+    return events
+
+def budget(events):
+    """The most partials sounding at once (the server keeps the six loudest), and when."""
+    edges = []
+    for e in events:
+        edges.append((e.t, e.partials)); edges.append((e.t + e.length, -e.partials))
+    edges.sort(key=lambda p: (p[0], p[1]))
+    cur = peak = 0; at = 0.0; over = 0.0; last = None
+    for t, d in edges:
+        if last is not None and cur > 6: over += t - last
+        cur += d; last = t
+        if cur > peak: peak, at = cur, t
+    return peak, at, over
+
+# ---------------------------------------------------------------- OSC
+
+def pad4(b): return b + b"\0" * (-len(b) % 4)
+def osc(addr, args):
+    out = pad4(addr.encode() + b"\0") + pad4(("," + "f" * len(args)).encode() + b"\0")
+    return out + b"".join(struct.pack(">f", float(a)) for a in args)
+def ntp(unix):
+    sec = int(unix); return ((sec + 2208988800) << 32) | int((unix - sec) * 4294967296)
+def bundle(unix, msgs):
+    body = b"".join(struct.pack(">i", len(m)) + m for m in msgs)
+    return pad4(b"#bundle\0")[:8] + struct.pack(">Q", ntp(unix)) + body
+
+def play(events, port, countdown, level, sync, start_at):
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    dest = ("127.0.0.1", port)
+    s.sendto(osc("/level", [level]), dest)
+    evs = [e for e in events if e.t >= start_at]
+    if sync:
+        first = (evs[0].t if evs else start_at) - 1.5
+        last = max((e.t + e.length for e in evs), default=start_at) + 1.0
+        for base in (first, last):
+            for k in range(3):
+                evs.append(Event(base + 0.25 * k, "sync", "/tone", [1000, 0.012, 1.0], 1, 0.012))
+        evs.sort(key=lambda e: e.t)
+    if not evs:
+        return print("nothing to play after %.1f s" % start_at)
+    for k in range(int(countdown), 0, -1):
+        print("  %d…" % k, flush=True); time.sleep(1)
+    origin = time.time() + 0.3 - (evs[0].t if sync else start_at)
+    end = max(e.t + e.length for e in evs)
+    print("  playing %d events, %.1f s" % (len(evs), end - evs[0].t), flush=True)
+    i, ahead = 0, 0.25
+    try:
+        while i < len(evs):
+            now = time.time()
+            group = []
+            while i < len(evs) and origin + evs[i].t <= now + ahead and len(group) < 40:
+                group.append(evs[i]); i += 1
+            if group:
+                for e in group:   # one bundle per event, so each keeps its own time
+                    s.sendto(bundle(origin + e.t, [osc(e.address, e.args)]), dest)
+            else:
+                time.sleep(0.01)
+        while time.time() < origin + end:
+            time.sleep(0.05)
+    except KeyboardInterrupt:
+        s.sendto(osc("/stop", []), dest); print("  stopped"); return
+    print("  done")
+
+# ---------------------------------------------------------------- main
+
+def main(argv):
+    args, opts = [], {"seed": 1, "from": 0.0, "countdown": 3, "level": 1.0, "port": 57120}
+    flags = set()
+    it = iter(argv)
+    for a in it:
+        if a in ("--dry", "--sync"): flags.add(a[2:])
+        elif a[2:] in opts: opts[a[2:]] = type(opts[a[2:]])(next(it))
+        elif a in ("-h", "--help"): sys.exit(__doc__)
+        else: args.append(a)
+    if not args: sys.exit(__doc__)
+    events = read_score(args[0], int(opts["seed"]))
+    if not events: sys.exit("the score has no events")
+    end = max(e.t + e.length for e in events)
+    counts = {}
+    for e in events: counts[e.cls] = counts.get(e.cls, 0) + 1
+    peak, at, over = budget(events)
+    print("%s: %d events over %.1f s (%s)" % (args[0], len(events), end,
+          ", ".join("%s %d" % kv for kv in sorted(counts.items()))))
+    print("  most partials at once: %d at %.2f s%s" % (peak, at,
+          "" if peak <= 6 else "; over six for %.1f s, the server keeps the six loudest" % over))
+    if "dry" in flags:
+        for e in events:
+            print("  %8.3f  %-6s %s %s" % (e.t, e.cls, e.address, " ".join("%g" % round(a, 3) for a in e.args)))
+    if "dry" not in flags:
+        play(events, int(opts["port"]), opts["countdown"], opts["level"], "sync" in flags, opts["from"])
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

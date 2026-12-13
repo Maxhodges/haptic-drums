@@ -1,0 +1,11 @@
+# sketch 1: foam on the surface, an undertow that washes through and breaks it up. About 30 s.
+# Edit a line, run again. Every line has its own random stream, so the others stay put.
+
+0:00   scatter  dur=30 hz=1700~2400 amp=0.08~0.18 gap=0.3~1.5>0.1~0.6 stick=0.3   # the foam, all the way through
+0:03   swell    hz=160 dur=14 level=0.45 attack=6 release=5 partials=2 undulate=0.3 undrate=0.15   # the undertow arrives
+0:08   wash     hz=330 dur=10 level=0.25 width=2.5 density=0.5                  # the surface stirs above it
+0:12   roll     dur=3 hz=900>1600 amp=0.2>0.7 gap=0.25>0.03                       # it breaks: clicks pile up
++3     ratchet  from=1800 to=400 count=24 dur=1.2 curve=0.7 decay=0.93 amp=0.8   # and tumble back down
++1.5   bounce   hz=250 first=0.3 ratio=0.78 amp=0.6                               # a low knock settles
+0:20   gate     hz=225 dur=6 level=0.35 rate=3 ramp=2.5 duty=0.3 soft=1 attack=2  # a second current, pulsing faster
+0:26   scatter  dur=4 hz=600~3000 amp=0.15~0.4 gap=0.05~0.3 stick=0.6             # foam churned up, then it ends

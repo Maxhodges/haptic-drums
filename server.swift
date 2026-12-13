@@ -58,6 +58,22 @@
 //                                          frames played since the last stop, over how long, and how many
 //                                          ran late (started more than 2 ms after their time).
 //   /level x                               master level 0…1. It is never pushed past 1.
+//   /swell hz seconds level [attack] [release] [partials] [tilt] [undulate] [undrate] [drift]
+//                                          a long tone that takes `attack` seconds to arrive and `release` to
+//                                          leave (default a quarter of the length each), harmonic partials each
+//                                          `tilt` of the one below (default 1 partial, tilt 0.5), the level
+//                                          dipping by `undulate` (0…1) at `undrate` Hz, the pitch drifting by
+//                                          `drift` (0.05 = 5% up) over the sound. haptic-gen's swell class.
+//   /gate hz seconds level rate [duty] [depth] [ramp] [attack] [release] [soft]
+//                                          a tone chopped `rate` times a second, open for `duty` of each period
+//                                          (default 0.5), closing by `depth` (default 1, fully), the rate gliding
+//                                          to rate × ramp by the end, under an attack and release (default 0.1 s
+//                                          and a quarter of the length); soft 1 rounds the edges.
+//   /wash hz seconds level [width] [density] [attack] [release] [partials]
+//                                          a texture: every frame a random frequency within hz ÷ width … hz ×
+//                                          width (default 2), sounding with a probability that rises from a fifth
+//                                          of `density` (default 0.6) to all of it at the middle and back, under
+//                                          an attack and release (default a third of the length each).
 //
 // Every event prints one line: the time it plays (seconds since the server started), how far ahead it
 // arrived, and what it is.
@@ -524,6 +540,57 @@ func rawFrame(_ tones: Tones, at t0: Double, seconds: Double) -> Sounding {
     let lowest = fixed.map { $0.hz }.min() ?? 1000
     return Sounding(name: "frame", t0: t0, ring: seconds, frame: { _ in frameLength(lowest) }) { _ in fixed }
 }
+/// The envelope haptic-gen uses: a linear attack, a hold, an exponential release.
+func envelope(_ t: Double, attack: Double, release: Double, seconds: Double) -> Double {
+    let a = attack > 0 ? min(1, t / attack) : 1
+    let r = release > 0 && t > seconds - release ? exp(-(t - (seconds - release)) / (release / 4)) : 1
+    return a * r
+}
+/// A long enveloped tone, harmonic partials, slow undulation and drift.
+func swell(_ hz: Double, at t0: Double, seconds: Double, level: Double, attack: Double, release: Double,
+           partials: Int, tilt: Double, undulate: Double, undrate: Double, drift: Double) -> Sounding {
+    let base = clampHz(hz)
+    let ratios = (1...max(1, min(6, partials))).map(Double.init).filter { base * $0 <= 4000 }
+    return Sounding(name: "swell", t0: t0, ring: seconds, frame: { age in frameLength(base * (1 + drift * min(1, age / seconds))) }) { age in
+        let f = base * (1 + drift * min(1, age / seconds))
+        let und = 1 - undulate * (0.5 - 0.5 * cos(2 * .pi * undrate * age))
+        let g = level * und * envelope(age, attack: attack, release: release, seconds: seconds)
+        var amp = 1.0, out: Tones = [], sum = 0.0
+        for r in ratios { out.append((clampHz(f * r), amp)); sum += amp; amp *= tilt }
+        return out.map { ($0.hz, $0.amp / sum * g) }
+    }
+}
+/// A tone chopped by a rhythmic gate whose rate glides.
+func gate(_ hz: Double, at t0: Double, seconds: Double, level: Double, rate: Double, duty: Double, depth: Double,
+          ramp: Double, attack: Double, release: Double, soft: Bool) -> Sounding {
+    let f = clampHz(hz)
+    return Sounding(name: "gate", t0: t0, ring: seconds, frame: { _ in frameLength(f) }) { age in
+        let x = min(1, age / seconds)
+        let cycles = abs(ramp - 1) < 1e-6 ? rate * age : rate * seconds * (pow(ramp, x) - 1) / log(ramp)
+        let ph = cycles - floor(cycles)
+        var open = ph < duty ? 1.0 : 0.0
+        if soft {
+            let e = min(0.15, duty / 2)
+            if ph < e { open = 0.5 - 0.5 * cos(.pi * ph / e) }
+            else if ph > duty - e && ph < duty { open = 0.5 + 0.5 * cos(.pi * (ph - (duty - e)) / e) }
+        }
+        return [(f, level * (1 - depth * (1 - open)) * envelope(age, attack: attack, release: release, seconds: seconds))]
+    }
+}
+/// A texture: random frequencies in a band, a density that swells to the middle and falls.
+final class Dice { var s: UInt64; init(_ s: UInt64) { self.s = s }
+    func unit() -> Double { s &+= 0x9E37_79B9_7F4A_7C15; var z = s; z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9; z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB; return Double((z ^ (z >> 31)) >> 11) / 9007199254740992 } }
+func wash(_ hz: Double, at t0: Double, seconds: Double, level: Double, width: Double, density: Double,
+          attack: Double, release: Double, partials: Int) -> Sounding {
+    let c = clampHz(hz), w = max(1.01, width), d = Dice(UInt64(bitPattern: Int64(t0 * 1e6)) ^ UInt64(c * 1000))
+    let n = max(1, min(6, partials))
+    return Sounding(name: "wash", t0: t0, ring: seconds, frame: { _ in frameLength(clampHz(c / w)) }) { age in
+        let hump = pow(sin(.pi * min(1, age / seconds)), 2)
+        guard d.unit() < density * (0.2 + 0.8 * hump) else { return [] }
+        let g = level * envelope(age, attack: attack, release: release, seconds: seconds) / Double(n)
+        return (0..<n).map { _ in (clampHz(c * pow(w, d.unit() * 2 - 1)), g) }
+    }
+}
 /// The burst times of a ratchet: `count` bursts over `seconds`, spaced by a power curve (1 even, above 1
 /// bunching toward the end, below 1 toward the start).
 func ratchetTimes(count: Int, seconds: Double, curve: Double) -> [Double] {
@@ -648,6 +715,29 @@ func handle(_ m: OSCMessage, timetag: UInt64?) {
         let times = bounceTimes(first: nums[1], ratio: nums[2], count: count)
         line(stamp(t0) + "bounce \(times.count) hits at \(fmt(f, 0)) Hz, \(fmt(nums[1] * 1000, 0)) ms × \(fmt(nums[2])) each time, \(fmt(times.last ?? 0)) s in all  velocity \(fmt(velocity))")
         for (k, at) in times.enumerated() { enqueue(click(f, at: t0 + at, gain: velocity * pow(max(0.05, min(0.999, nums[2])), Double(k)))) }
+    case "/swell":
+        guard nums.count >= 3 else { return line(stamp(t0) + "/swell needs hz seconds level [attack] [release] [partials] [tilt] [undulate] [undrate] [drift]") }
+        let sec = max(0.05, nums[1]), lev = min(1, max(0, nums[2]))
+        func o(_ i: Int, _ d: Double) -> Double { nums.count > i ? nums[i] : d }
+        let atk = max(0, o(3, sec / 4)), rel = max(0, o(4, sec / 4)), parts = Int(o(5, 1)), tilt = min(1, max(0, o(6, 0.5)))
+        let und = min(1, max(0, o(7, 0))), undr = max(0, o(8, 0.2)), drift = max(-0.9, min(4, o(9, 0)))
+        line(stamp(t0) + "swell \(fmt(nums[0], 1)) Hz for \(fmt(sec, 1)) s  level \(fmt(lev))  attack \(fmt(atk, 1)) release \(fmt(rel, 1))  \(parts) partials")
+        enqueue(swell(nums[0], at: t0, seconds: sec, level: lev, attack: atk, release: rel, partials: parts, tilt: tilt, undulate: und, undrate: undr, drift: drift))
+    case "/gate":
+        guard nums.count >= 4 else { return line(stamp(t0) + "/gate needs hz seconds level rate [duty] [depth] [ramp] [attack] [release] [soft]") }
+        let sec = max(0.05, nums[1]), lev = min(1, max(0, nums[2])), rate = max(0.1, min(60, nums[3]))
+        func o(_ i: Int, _ d: Double) -> Double { nums.count > i ? nums[i] : d }
+        let duty = min(0.95, max(0.05, o(4, 0.5))), depth = min(1, max(0, o(5, 1))), ramp = max(0.1, min(10, o(6, 1)))
+        let atk = max(0, o(7, 0.1)), rel = max(0, o(8, sec / 4)), soft = o(9, 0) >= 0.5
+        line(stamp(t0) + "gate \(fmt(nums[0], 1)) Hz for \(fmt(sec, 1)) s  level \(fmt(lev))  \(fmt(rate, 1))/s → \(fmt(rate * ramp, 1))/s  duty \(fmt(duty))\(soft ? "  soft" : "")")
+        enqueue(gate(nums[0], at: t0, seconds: sec, level: lev, rate: rate, duty: duty, depth: depth, ramp: ramp, attack: atk, release: rel, soft: soft))
+    case "/wash":
+        guard nums.count >= 3 else { return line(stamp(t0) + "/wash needs hz seconds level [width] [density] [attack] [release] [partials]") }
+        let sec = max(0.05, nums[1]), lev = min(1, max(0, nums[2]))
+        func o(_ i: Int, _ d: Double) -> Double { nums.count > i ? nums[i] : d }
+        let width = max(1.01, min(8, o(3, 2))), dens = min(1, max(0, o(4, 0.6))), atk = max(0, o(5, sec / 3)), rel = max(0, o(6, sec / 3)), parts = Int(o(7, 1))
+        line(stamp(t0) + "wash \(fmt(nums[0], 0)) Hz × ÷\(fmt(width)) for \(fmt(sec, 1)) s  level \(fmt(lev))  density \(fmt(dens))")
+        enqueue(wash(nums[0], at: t0, seconds: sec, level: lev, width: width, density: dens, attack: atk, release: rel, partials: parts))
     case "/stop":
         cond.lock()
         clearAll = true
