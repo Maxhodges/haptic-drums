@@ -7,6 +7,9 @@ Driven fast enough, that motor makes sound. haptic-drums turns it into a six-tra
 machine you program live in the terminal: kick, snare, closed hat, open hat, clap and tom, each with a
 choice of sounds and its own gain.
 
+New here? [MANUAL.md](MANUAL.md) explains the ideas for a beginner: what the motor can do, why the plate
+sounds the way it does, and how Strudel reaches it. This README is the reference.
+
 Mute your Mac. Every sound comes from the trackpad.
 
 ```text
