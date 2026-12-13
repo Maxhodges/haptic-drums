@@ -1,0 +1,43 @@
+# sketch 3: sketch 2 with some metal. Now and then a tap rings like struck metal (metal=), and very
+# occasionally one glitches into a dash or a stutter (glitch=). The taps themselves are exactly sketch 2's.
+# Taps are clicks; the mouth sounds are swells, sweeps and gates. Impressions, not a transcription.
+
+# --- the stick, alone and hesitant: single taps, now and then a flam of two or three
+0:00   scatter  dur=14.5 hz=300~900 amp=0.12~0.35 gap=0.08~1.8 stick=0.45 mut=0.3 metal=0.06 glitch=0.03   # feeling out the pad
+
+# --- a breath of silence, 14.5 to 17
+
+# --- it finds a pulse: taps gather and settle into an even beat
+0:17   scatter  dur=11 hz=350~1000 amp=0.1~0.3 gap=0.6~0.15>0.25~0.14 stick=0.3 metal=0.06 glitch=0.03   # gathering
+0:28   roll     dur=5.5 hz=500~800 amp=0.15>0.4 gap=0.16~0.18 stick=0.5 metal=0.06 glitch=0.03   # steady, swelling
+0:33.5 swell    hz=110 dur=3 level=0.4 attack=0.4 release=1 partials=4 tilt=0.7 undulate=0.6 undrate=7   # a hum breaks in, fluttering
+
+# --- back to the beat, with a chirp
+0:37   roll     dur=8 hz=400~1500 amp=0.12~0.35 gap=0.12~0.35 stick=0.4 metal=0.06 glitch=0.03   # the beat resumes, looser
+0:40   sweep    from=300 to=1100 dur=0.6 level=0.35                                        # a quick rising chirp
+0:45   sweep    from=400 to=200 dur=0.5 level=0.3                                          # a low grunt
+
+# --- the busiest moment
+0:46   roll     dur=3.5 hz=600~2500 amp=0.2>0.5 gap=0.15>0.11 metal=0.06 glitch=0.03   # a tight roll, getting brighter
+0:49.5 swell    hz=150 dur=6 level=0.45 attack=0.05 release=4 partials=3 tilt=0.6 undulate=0.2 undrate=4  # a hum, left to fade
+0:50   scatter  dur=8 hz=400~1200 amp=0.08~0.2 gap=0.15~0.7 metal=0.06 glitch=0.03   # taps thin out under it
+
+# --- the big voice
+0:58   swell    hz=110 dur=6 level=0.6 attack=0.6 release=1.2 partials=4 tilt=0.75 undulate=0.7 undrate=5  # a wobbling voice, the loudest thing
+0:58.5 scatter  dur=5.5 hz=300~700 amp=0.1~0.2 gap=0.25~0.6 metal=0.06 glitch=0.03   # a few taps underneath
+
+# --- lighter: the stick on the rim
+1:04   roll     dur=8 hz=1200~3000 amp=0.08~0.2 gap=0.12~0.3 stick=0.4 metal=0.06 glitch=0.03   # brighter, quieter taps
+
+# --- low chirps, a call and answer, with the stick sparse
+1:12   sweep    from=320 to=180 dur=0.2 level=0.45
++0.6   sweep    from=300 to=200 dur=0.15 level=0.35
++0.5   sweep    from=280 to=170 dur=0.25 level=0.4
++1.2   sweep    from=340 to=190 dur=0.2 level=0.35
++0.7   sweep    from=260 to=180 dur=0.15 level=0.3
++1.4   sweep    from=300 to=170 dur=0.3 level=0.4
++2.5   sweep    from=360 to=200 dur=0.35 level=0.55                                        # one louder call
+1:12   scatter  dur=10 hz=400~1800 amp=0.08~0.25 gap=0.12~0.8 metal=0.06 glitch=0.03   # the stick, sparse, under the calls
+
+# --- and it ends on one bright tap
+1:22.5 click    hz=2000 amp=0.5
