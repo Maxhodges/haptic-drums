@@ -19,3 +19,7 @@ scale-schedule.csv
 frames-schedule.csv
 haptic-server
 haptic-server.new
+haptic-gen
+haptic-gen.new
+gen-*.csv
+*-slices/

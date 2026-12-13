@@ -16,3 +16,5 @@ Ideas and experiments not yet done, roughly in the order they came up. Done item
 - **Strudel in a real browser**: the bridge was verified with a Node client through the real relay, but
   strudel.cc itself has not yet been opened against it. Chrome will ask once for local-network access.
 - Comments in `drums.swift` near the sample import still say "one per 4 ms"; frames are 8 ms.
+- **A `voice` class for `haptic-gen`**: nospeaker-style formant bursts retriggered at the pitch period, as the
+  manual's section 3 describes, alongside click, tone, sweep, ratchet and texture.

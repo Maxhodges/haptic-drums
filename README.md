@@ -45,6 +45,7 @@ It starts playing the first preset straight away. Press **q** to stop.
 ./haptic-drums --import kick.wav 1      turn a sample into a sound on track 1 (see Samples)
 ./haptic-midi song.mid                  play a MIDI file (see MIDI files)
 ./haptic-server                         an OSC motor server for Strudel, Pd, SuperCollider, Max or Python (see OSC)
+./haptic-gen --batch 60 --seed 7        a batch of random sounds to record and slice (see Random sounds)
 ./haptic-drums --help
 ```
 
@@ -161,6 +162,42 @@ base waveform on its own makes no sound). Timing, from send.py's bar, melody and
 [strudel/README.md](strudel/README.md) goes from a fresh Strudel tab to the motor playing: Strudel's own
 relay (`npx @strudel/osc`, which needs Node 18 or newer) turns its WebSocket output into these UDP messages,
 and [strudel/first.js](strudel/first.js) is a pattern to start from.
+
+## Random sounds
+
+`haptic-gen` plays batches of random sounds to record as raw material for a DAW, with a contact mic on the
+glass and an air mic as the two channels of one file. In a DAW an excitation is coloured afterwards by
+filters, resonators and reverb; here the plate is all three (modes near 330, 390, 1080, 1250, 1540 and
+1920 Hz, each ringing about half a second), so the generator makes excitations and chooses, per sound, how
+they sit against the modes: on one, or deliberately between two. Nothing changes faster than one 8 ms
+frame, so there is no audio-rate FM; an FM-like spectrum is set directly as six inharmonic partials.
+
+```text
+./haptic-gen --batch 60 --seed 7                      sixty sounds, every class, a 1.5 s gap between them
+./haptic-gen --batch 20 --seed 7 --class click,tone   only these classes;  --gap 2  a longer gap
+./haptic-gen --class tone --seed 123                  replay one sound
+./haptic-gen --mutate 123 --class tone --amount 0.1   eight variations of it (--batch 12 for twelve)
+./haptic-gen --batch 12 --seed 1 --dry                list without playing
+python3 -I analysis/slice.py take1.wav gen-7.csv      cut the recording into one WAV per sound
+```
+
+A sound is a class and a seed, and the same two always give the same frames (a SplitMix64 generator in the
+program, so it holds across runs and Swift versions). The classes: **click**, one to three frames on a mode
+or between modes with a small pitch drop; **tone**, 0.2 to 2 s with attack and release, harmonic or
+inharmonic partials, vibrato and drift; **sweep**, a log sweep either way over 0.2 to 4 s, curved, faded,
+sometimes stalling on a mode; **ratchet**, a train of bursts whose rate accelerates, slows or swells
+between 4 and 60 a second, where it fuses into a pitch; **texture**, a random frequency every frame within
+a band, with a density of frames that sound. Short sounds are loud and long ones softer, since the plate's
+response changes so much with drive. Levels are the only volume and are never pushed past 1; the frames
+are whole periods of the loudest partial, at least 8 ms, on the wall clock, as in haptic-sweep.
+
+A batch starts with the three sync clicks of `haptic-midi --clicks` (12 ms of 1 kHz, 250 ms apart), plays
+the sounds a second later, and ends with the clicks again. It writes `gen-<seed>.csv`: index, class,
+seed, start time after the first click, duration, and the parameters as key=value pairs, so any sound can be
+replayed or mutated. `analysis/slice.py` (standard library only) finds the opening clicks in the recording
+as three spikes 250 ms apart near 1945 Hz, checks the closing ones and stretches the times to match, and
+writes `<index>-<class>-<seed>.wav` for each sound, from its start to the next one's, ring-down included,
+both channels kept. It reports any slice that is near-silent.
 
 ## The sound lab
 
