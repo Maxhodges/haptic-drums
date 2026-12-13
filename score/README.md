@@ -49,6 +49,19 @@ text, so editing one line leaves every other line exactly as it was.
 | `gate` | hz dur level (0.5) rate (6) duty (0.5) depth (1) ramp (1) attack (0.1) release soft (0) | a chopped tone whose rate glides |
 | `wash` | hz dur level (0.4) width (2) density (0.6) attack release partials (1) | random frequencies in a band, density swelling and falling |
 
+### Metal and glitches
+
+Any gesture made of clicks (`click`, `clicks`/`scatter`/`roll`, `ratchet`, `bounce`) also takes:
+
+| setting | means |
+|---|---|
+| `metal=0.06` | the chance a click rings like struck metal: four inharmonic partials (1, 1.59, 2.14, 2.65 × its pitch) for 12–24 ms |
+| `glitch=0.03` | the chance a click glitches: half the time a dash (held for `dash` seconds, default `0.04~0.12`), half the time a stutter of 3–6 quick repeats |
+
+They draw from their own random stream, so adding them to a line changes which clicks ring or glitch, never
+when or how loud the clicks are: `score/sketch-3.txt` is sketch 2 with `metal=0.06 glitch=0.03` on every tap
+line, tap for tap the same.
+
 Amplitudes and levels are absolute drive, 0 to 1. The server adds everything sounding, keeps the six loudest
 partials in each 8 ms frame, and never passes 1; `--dry` reports the most partials sounding at once. Clicks,
 rolls, ratchets and bounces are sent as individual timed clicks; swell, gate and wash are single server

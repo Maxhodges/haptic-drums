@@ -31,9 +31,16 @@ Gestures and their settings (defaults in brackets):
   gate     hz dur level[0.5] rate[6] duty[0.5] depth[1] ramp[1] attack[0.1] release soft[0]
   wash     hz dur level[0.4] width[2] density[0.6] attack release partials[1]
 
+Any gesture made of clicks (click, clicks, ratchet, bounce) also takes:
+  metal    chance (0…1) that a click rings like struck metal: inharmonic partials for 12–24 ms
+  glitch   chance (0…1) that a click glitches: half the time a dash (held for dash seconds, default 0.04~0.12),
+           half the time a stutter of 3–6 quick repeats
+These draw from their own stream: adding metal= or glitch= to a line changes which clicks ring or glitch, never
+when or how loud the clicks are.
+
 Amplitudes and levels are absolute drive, 0…1; the server adds everything sounding and never passes 1.
 """
-import hashlib, random, socket, struct, sys, time
+import hashlib, random, re, socket, struct, sys, time
 
 LOG = {"hz", "from", "to", "gap", "rate", "amp", "level", "first"}
 
@@ -86,13 +93,36 @@ class Event:
 def clampHz(x):
     return min(4000.0, max(100.0, x))
 
-def expand(t0, gesture, kv, rng):
+METAL = [(1.0, 1.0, 0.024), (1.59, 0.7, 0.020), (2.14, 0.5, 0.016), (2.65, 0.35, 0.012)]   # ratio, weight, ring s
+
+def expand(t0, gesture, kv, rng, fx):
+    """rng draws the gesture itself; fx draws only metal and glitch, so adding those never moves a tap."""
     g = gesture.lower()
     v = lambda k, d: (kv[k] if k in kv else Value(str(d), k))
     def num(k, d): return v(k, d).start(rng)
     out = []
+    span = kv["dur"].start(random.Random(0)) if "dur" in kv else 1.0
+    def tone(t, hz, secs, amp):
+        out.append(Event(t, "click", "/tone", [clampHz(hz), max(0.008, secs), max(0.0, min(1.0, amp))], 1, max(0.008, secs)))
     def click(t, hz, amp):
         hz = clampHz(hz); amp = max(0.0, min(1.0, amp))
+        x = min(1.0, max(0.0, (t - t0) / span)) if span > 0 else 0.0
+        if "glitch" in kv and fx.random() < kv["glitch"].at(x, fx):
+            if fx.random() < 0.5:                       # a dash: the click held on
+                tone(t, hz, v("dash", "0.04~0.12").at(x, fx), amp * 0.8)
+            else:                                       # a stutter: a quick burst of repeats
+                n = fx.randint(3, 6); gap = 0.012 + 0.018 * fx.random(); tt = t
+                for k in range(n):
+                    tone(tt, hz * (1 + 0.03 * (2 * fx.random() - 1)), 0.008, amp * 0.85 ** k); tt += gap
+            return
+        if "metal" in kv and fx.random() < kv["metal"].at(x, fx):
+            parts = [m for m in METAL if hz * m[0] <= 4000]
+            if len(parts) < 3:                          # high clicks: ring below instead of above
+                parts = [(1 / r, w, d) for r, w, d in METAL]
+            total = sum(w for _, w, _ in parts)
+            for r, w, d in parts:
+                tone(t, hz * r, d, amp * 1.3 * w / total)
+            return
         out.append(Event(t, "click", "/tone", [hz, 0.008, amp], 1, 0.008))
     if g == "click":
         click(t0, num("hz", 1000), num("amp", 0.5))
@@ -169,8 +199,15 @@ def read_score(path, seed):
                 k, eq, val = tok.partition("=")
                 if not eq: raise ValueError("%s is not key=value" % tok)
                 kv[k.lower()] = Value(val, k.lower())
-            h = hashlib.sha256(("%d|%s" % (seed, line)).encode()).digest()
-            events += expand(t, toks[1], kv, random.Random(int.from_bytes(h[:8], "big")))
+            # the gesture's own stream comes from the line without metal/glitch/dash, so adding those keeps every tap
+            base = line
+            for tok in toks[2:]:
+                if tok.split("=")[0].lower() in ("metal", "glitch", "dash"):
+                    base = re.sub(r"\s+" + re.escape(tok) + r"(?=\s|$)", "", base, count=1)
+            h = hashlib.sha256(("%d|%s" % (seed, base)).encode()).digest()
+            hf = hashlib.sha256(("%d|fx|%s" % (seed, line)).encode()).digest()
+            events += expand(t, toks[1], kv, random.Random(int.from_bytes(h[:8], "big")),
+                             random.Random(int.from_bytes(hf[:8], "big")))
         except ValueError as e:
             sys.exit("%s line %d: %s\n    %s" % (path, n, e, raw.rstrip()))
         prev = t
