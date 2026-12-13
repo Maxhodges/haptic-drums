@@ -1,0 +1,14 @@
+# demo: how loud do high taps get if they're driven harder? 10 groups of 8 identical taps, 3 s apart. ~30 s.
+# Record with --sync and each group can be measured. Listen for: does 3 kHz at full drive (C) match 1.5 kHz at
+# normal drive (D)? Do hi-hats in the lower band (H) beat the high band driven hard (G)?
+
+0:00   roll  dur=2 hz=3000 amp=0.2 gap=0.25                     # A  3 kHz, mvmt-2's drive
+0:03   roll  dur=2 hz=3000 amp=0.5 gap=0.25                     # B  3 kHz, harder
+0:06   roll  dur=2 hz=3000 amp=1 gap=0.25                       # C  3 kHz, full drive
+0:09   roll  dur=2 hz=1500 amp=0.2 gap=0.25                     # D  1.5 kHz, mvmt-2's drive
+0:12   roll  dur=2 hz=1500 amp=0.5 gap=0.25                     # E  1.5 kHz, harder
+0:15   roll  dur=2 hz=3000 amp=0.3 gap=0.25 hat=1               # F  hi-hats, 2.4-4 kHz (mvmt-2's band)
+0:18   roll  dur=2 hz=3000 amp=0.9 gap=0.25 hat=1               # G  hi-hats, 2.4-4 kHz, driven hard
+0:21   roll  dur=2 hz=3000 amp=0.3 gap=0.25 hat=1 hatlo=1500 hathi=3000   # H  hi-hats, 1.5-3 kHz (v2's band)
+0:24   roll  dur=2 hz=3000 amp=0.5 gap=0.25 metal=1             # I  metal ring on a 3 kHz tap
+0:27   roll  dur=2 hz=1500 amp=0.5 gap=0.25 metal=1             # J  metal ring on a 1.5 kHz tap
