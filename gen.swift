@@ -10,6 +10,7 @@
 // FM-like spectrum is simply set as six inharmonic partials.
 //
 //   haptic-gen --batch 60 --seed 7 [--class click,tone] [--gap 1.5]
+//   haptic-gen --batch 20 --seed 9 --long      the long classes only (swell, gate, wash), 4 to 20 s each
 //         three sync clicks (12 ms of 1 kHz, 250 ms apart, as haptic-midi --clicks), a second later the
 //         sounds with a gap between them (default 1.5 s, longer than the plate's ring), then the closing
 //         clicks; writes gen-<seed>.csv: index, class, seed, start (seconds after the first click), duration,
@@ -29,7 +30,10 @@
 // curved, fades, an optional stall on a mode), ratchet (a train of bursts whose rate accelerates, slows or
 // swells between 4 and 60 a second, where it turns into a pitch), texture (a random frequency every frame
 // within a band, a density of frames that sound). Short things are loud, long things softer: the plate's
-// response changes a lot with drive.
+// response changes a lot with drive. The long classes, not in a batch unless asked for: swell (a tone of 4 to
+// 20 s with seconds of attack and release and a slow undulation), gate (a tone chopped 2 to 16 times a second,
+// speeding up or slowing, hard or soft edged), wash (a texture of 5 to 20 s whose density and band rise and
+// fall).
 //
 // A sound is a list of frames, each up to six (hz, amp) partials and a level 0…1. The amplitudes are only the
 // balance between partials (the framework normalises them to add up to 1); the level is the volume and it is
@@ -176,7 +180,9 @@ let builtInModes: [Double] = [330, 390, 1080, 1250, 1540, 1920]
 let magicModes: [Double] = [250, 740, 968, 1130, 1709, 2126]     // measured with haptic-sweep on a Magic Trackpad
 var modes = builtInModes
 var master = 1.0                                                   // multiplies every level sent to the motor
-let classes = ["click", "tone", "sweep", "ratchet", "texture"]
+let classes = ["click", "tone", "sweep", "ratchet", "texture"]          // a batch's default: the short ones
+let longClasses = ["swell", "gate", "wash"]                              // --long, or name them with --class
+let allClasses = classes + longClasses
 func fmt(_ x: Double, _ d: Int = 2) -> String { String(format: "%.\(d)f", x) }
 func clampHz(_ x: Double) -> Double { min(4000, max(100, x)) }
 
@@ -356,6 +362,108 @@ func makeTexture(_ r: inout Rng, _ s: inout Sound) {
     }
 }
 
+/// swell: a long tone, 4 to 20 s, that takes seconds to arrive and seconds to leave, with a slow undulation
+/// on top so it never stands still. The undertow.
+func makeSwell(_ r: inout Rng, _ s: inout Sound) {
+    let seconds = r.logRange(4, 20)
+    let base = r.logRange(120, 1200)
+    let attack = r.logRange(1, min(8, seconds / 2))
+    let release = r.logRange(1, min(8, seconds / 2))
+    let inharmonic = r.chance(0.4)
+    let index = inharmonic ? r.range(0.3, 2.5) : 0
+    let count = r.int(1, 5)
+    let tilt = r.range(0.3, 0.8)
+    let vibDepth = r.chance(0.5) ? r.range(0.002, 0.015) : 0
+    let vibRate = r.logRange(0.2, 2)
+    let drift = r.range(-0.06, 0.06)
+    let undulate = r.chance(0.7) ? r.range(0.1, 0.5) : 0        // level dips this deep, slowly
+    let undRate = r.logRange(0.05, 0.4)
+    let level = r.range(0.25, 0.6)
+    var ratios: [Double] = [1]
+    for k in 1..<count { ratios.append(inharmonic ? abs(1 + Double((k + 1) / 2) * (k % 2 == 1 ? index : -index)) : Double(k + 1)) }
+    ratios = ratios.filter { base * $0 >= 100 && base * $0 <= 4000 }
+    if ratios.isEmpty { ratios = [1] }
+    s.params = [("seconds", fmt(seconds, 1)), ("hz", fmt(base, 1)), ("partials", inharmonic ? "inharmonic" : "harmonic"),
+                ("index", fmt(index)), ("count", "\(ratios.count)"), ("tilt", fmt(tilt)), ("attack", fmt(attack)),
+                ("release", fmt(release)), ("vibrato", fmt(vibDepth, 3)), ("rate", fmt(vibRate, 2)), ("drift", fmt(drift, 3)),
+                ("undulate", fmt(undulate)), ("undrate", fmt(undRate, 2)), ("level", fmt(level))]
+    s.frames = walk(seconds) { t in
+        let f = base * (1 + drift * t / seconds) * (1 + vibDepth * sin(2 * .pi * vibRate * t))
+        var amp = 1.0
+        var tones: Tones = []
+        for ratio in ratios { tones.append((f * ratio, amp)); amp *= tilt }
+        let und = 1 - undulate * (0.5 - 0.5 * cos(2 * .pi * undRate * t))
+        return (tones, level * und * envelope(t, attack: attack, release: release, seconds: seconds))
+    }
+}
+
+/// gate: a tone chopped by a rhythmic gate, 2 to 16 a second, that can speed up or slow down over the
+/// sound; the edges hard or soft, the gate closing fully or part way, all under a slow envelope. A trance
+/// gate, which on the plate is a tremolo of its ring.
+func makeGate(_ r: inout Rng, _ s: inout Sound) {
+    let seconds = r.logRange(2, 12)
+    let base = r.logRange(150, 1500)
+    let count = r.int(1, 4)
+    let tilt = r.range(0.3, 0.8)
+    let rate = r.logRange(2, 16)                               // gates a second, at the start
+    let ramp = r.chance(0.5) ? r.logRange(0.5, 2) : 1          // rate at the end ÷ rate at the start
+    let duty = r.range(0.1, 0.9)                               // the open part of each gate period
+    let depth = r.chance(0.7) ? 1 : r.range(0.4, 0.9)          // 1 closes fully
+    let edge = r.pick(["hard", "soft"])
+    let attack = r.logRange(0.2, min(3, seconds / 3)), release = r.logRange(0.2, min(4, seconds / 2))
+    let level = r.range(0.3, 0.8)
+    var ratios: [Double] = [1]
+    for k in 1..<count { ratios.append(Double(k + 1)) }
+    ratios = ratios.filter { base * $0 <= 4000 }
+    s.params = [("seconds", fmt(seconds, 1)), ("hz", fmt(base, 1)), ("count", "\(ratios.count)"), ("tilt", fmt(tilt)),
+                ("gaterate", fmt(rate, 1)), ("ramp", fmt(ramp)), ("duty", fmt(duty)), ("depth", fmt(depth)), ("edge", edge),
+                ("attack", fmt(attack)), ("release", fmt(release)), ("level", fmt(level))]
+    s.frames = walk(seconds) { t in
+        var amp = 1.0
+        var tones: Tones = []
+        for ratio in ratios { tones.append((base * ratio, amp)); amp *= tilt }
+        // Gate phase: the rate glides from rate to rate × ramp, so the phase is its integral.
+        let x = t / seconds
+        let cycles = ramp == 1 ? rate * t : rate * seconds * (pow(ramp, x) - 1) / log(ramp)
+        let ph = cycles - floor(cycles)
+        var open = ph < duty ? 1.0 : 0.0
+        if edge == "soft" {                                    // a raised-cosine rise and fall inside the open part
+            let e = min(0.15, duty / 2)                        // the fraction of a period each edge takes
+            if ph < e { open = 0.5 - 0.5 * cos(.pi * ph / e) }
+            else if ph > duty - e && ph < duty { open = 0.5 + 0.5 * cos(.pi * (ph - (duty - e)) / e) }
+        }
+        let g = 1 - depth * (1 - open)
+        return (tones, level * g * envelope(t, attack: attack, release: release, seconds: seconds))
+    }
+}
+
+/// wash: a long texture, 5 to 20 s, whose density and band rise and fall once or twice over its length,
+/// with a slow attack and release. Foam heard from a distance.
+func makeWash(_ r: inout Rng, _ s: inout Sound) {
+    let seconds = r.logRange(5, 20)
+    let center = r.logRange(200, 2000)
+    let width = r.logRange(1.5, 4)
+    let densityLo = r.range(0.02, 0.3), densityHi = r.range(0.4, 1)
+    let cycles = r.pick([1, 1, 2])                               // humps of density over the sound
+    let centerDrift = r.range(-1, 1)                             // octaves, start to end
+    let partials = r.int(1, 3)
+    let attack = r.logRange(0.5, min(4, seconds / 3)), release = r.logRange(1, min(5, seconds / 2))
+    let level = r.range(0.25, 0.6)
+    s.params = [("seconds", fmt(seconds, 1)), ("center", fmt(center, 0)), ("width", fmt(width)), ("densitylo", fmt(densityLo)),
+                ("densityhi", fmt(densityHi)), ("cycles", "\(cycles)"), ("centerdrift", fmt(centerDrift)), ("partials", "\(partials)"),
+                ("attack", fmt(attack)), ("release", fmt(release)), ("level", fmt(level))]
+    var g = Rng(s.seed ^ 0xA5A5_A5A5)
+    s.frames = walk(seconds) { t in
+        let hump = pow(sin(.pi * Double(cycles) * t / seconds), 2)
+        let density = densityLo + (densityHi - densityLo) * hump
+        guard g.chance(density) else { return nil }
+        let c = center * pow(2, centerDrift * t / seconds)
+        var tones: Tones = []
+        for i in 0..<partials { tones.append((c * pow(width, g.range(-1, 1)), i == 0 ? 1 : g.range(0.2, 0.7))) }
+        return (tones, level * envelope(t, attack: attack, release: release, seconds: seconds))
+    }
+}
+
 /// The sound for a class and seed, with --mutate's variation if any.
 func make(_ cls: String, seed: UInt64, mutation: (seed: UInt64, amount: Double)? = nil) -> Sound {
     var r = Rng(seed)
@@ -367,7 +475,10 @@ func make(_ cls: String, seed: UInt64, mutation: (seed: UInt64, amount: Double)?
     case "sweep": makeSweep(&r, &s)
     case "ratchet": makeRatchet(&r, &s)
     case "texture": makeTexture(&r, &s)
-    default: fail("no class called \(cls). Classes: \(classes.joined(separator: ", ")).")
+    case "swell": makeSwell(&r, &s)
+    case "gate": makeGate(&r, &s)
+    case "wash": makeWash(&r, &s)
+    default: fail("no class called \(cls). Classes: \(allClasses.joined(separator: ", ")).")
     }
     return s
 }
@@ -418,11 +529,12 @@ while let a = args.first {
     case "--amount": amount = num(a)
     case "--variation": variation = Int(num(a))
     case "--gap": gap = num(a)
+    case "--long": only = longClasses
     case "--class":
         guard let s = args.first else { fail("--class needs a name, or names separated by commas.") }
         args.removeFirst()
         only = s.split(separator: ",").map(String.init)
-        for c in only where !classes.contains(c) { fail("no class called \(c). Classes: \(classes.joined(separator: ", ")).") }
+        for c in only where !allClasses.contains(c) { fail("no class called \(c). Classes: \(allClasses.joined(separator: ", ")).") }
         if only.count == 1 { cls = only[0] }
     case "--external": preferExternal = true
     case "--level": levelArg = num(a)
@@ -431,6 +543,7 @@ while let a = args.first {
         print("""
           haptic-gen: random sounds for the trackpad, in batches for recording. Mute your Mac.
             haptic-gen --batch 60 --seed 7 [--class click,tone,sweep,ratchet,texture] [--gap 1.5]
+            haptic-gen --batch 20 --seed 9 --long                  the long classes: swell, gate, wash (4 to 20 s each)
             haptic-gen --class tone --seed 123                     replay one sound
             haptic-gen --mutate 123 --class tone --amount 0.1      variations of it (--batch n of them, --variation n for one)
             --dry lists without playing; --external plays through a Magic Trackpad, on its modes, at --level 0.3

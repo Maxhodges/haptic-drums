@@ -16,6 +16,9 @@ def hint(cls, p):
     if cls == "sweep":   return "%sto%shz" % (g("from"), g("to"))
     if cls == "ratchet": return "%shz-%s-%s" % (g("hz"), g("shape"), g("pitch"))
     if cls == "texture": return "%shz-density%s" % (g("center"), g("density"))
+    if cls == "swell":   return "%shz-%ss" % (g("hz").split(".")[0], g("seconds").split(".")[0])
+    if cls == "gate":    return "%shz-%sps-%s" % (g("hz").split(".")[0], g("gaterate"), g("edge"))
+    if cls == "wash":    return "%shz-%ss" % (g("center"), g("seconds").split(".")[0])
     return g("hz") or g("seconds")
 
 def main(args):

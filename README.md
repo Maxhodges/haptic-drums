@@ -185,6 +185,7 @@ frame, so there is no audio-rate FM; an FM-like spectrum is set directly as six 
 ```text
 ./haptic-gen --batch 60 --seed 7                      sixty sounds, every class, a 1.5 s gap between them
 ./haptic-gen --batch 20 --seed 7 --class click,tone   only these classes;  --gap 2  a longer gap
+./haptic-gen --batch 20 --seed 9 --long              the long classes only: swell, gate, wash, 4 to 20 s each
 ./haptic-gen --class tone --seed 123                  replay one sound
 ./haptic-gen --mutate 123 --class tone --amount 0.1   eight variations of it (--batch 12 for twelve)
 ./haptic-gen --batch 12 --seed 1 --dry                list without playing
@@ -200,7 +201,11 @@ or between modes with a small pitch drop; **tone**, 0.2 to 2 s with attack and r
 inharmonic partials, vibrato and drift; **sweep**, a log sweep either way over 0.2 to 4 s, curved, faded,
 sometimes stalling on a mode; **ratchet**, a train of bursts whose rate accelerates, slows or swells
 between 4 and 60 a second, where it fuses into a pitch; **texture**, a random frequency every frame within
-a band, with a density of frames that sound. Short sounds are loud and long ones softer, since the plate's
+a band, with a density of frames that sound. Three long classes stay out of a batch unless `--long` or
+`--class` asks for them: **swell**, a tone of 4 to 20 s that takes seconds to arrive and leave, with a slow
+undulation; **gate**, a tone chopped 2 to 16 times a second, speeding up or slowing over the sound, hard or
+soft edged, closing fully or part way; **wash**, a texture of 5 to 20 s whose density and band rise and fall
+once or twice. Short sounds are loud and long ones softer, since the plate's
 response changes so much with drive. Levels are the only volume and are never pushed past 1; the frames
 are whole periods of the loudest partial, at least 8 ms, on the wall clock, as in haptic-sweep. `--level`
 scales everything, sync clicks included, and every CSV row records the pad and the level it was played at.
