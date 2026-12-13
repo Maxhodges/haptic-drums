@@ -10,7 +10,7 @@
 //
 //   G4 3 die        # Dai-
 //   E4 3 zee        # -sy,
-//   -  1            # a rest
+//   -  1            # a rest (also R or rest)
 //
 // How it sings: each syllable is spoken by macOS's voice (`say`) into memory. Every 10 ms, linear prediction
 // finds its two strongest resonances (formants) and its loudness: the method, and the analysis code below,
@@ -293,14 +293,17 @@ guard let path, let text = try? String(contentsOfFile: path, encoding: .utf8) el
 
 var notes: [Note] = [], songBpm = 120.0, songVoice: String?
 for (n, raw) in text.components(separatedBy: "\n").enumerated() {
-    let line = raw.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init)?
-        .trimmingCharacters(in: .whitespaces) ?? ""
+    // # starts a comment at the start of a line or after a space, so sharps (F#4) are left alone
+    var cut = raw.endIndex
+    var prev: Character = " "
+    for i in raw.indices { if raw[i] == "#" && (prev == " " || prev == "\t") { cut = i; break }; prev = raw[i] }
+    let line = String(raw[..<cut]).trimmingCharacters(in: .whitespaces)
     if line.isEmpty { continue }
     let t = line.split(separator: " ", omittingEmptySubsequences: true).map(String.init)
     if t[0] == "bpm", t.count > 1, let v = Double(t[1]) { songBpm = v; continue }
     if t[0] == "voice", t.count > 1 { songVoice = t[1...].joined(separator: " "); continue }
     guard t.count >= 2, let beats = Double(t[1]) else { fail("\(path) line \(n + 1): expected a note, beats and words: \(raw)") }
-    if t[0] == "-" || t[0].lowercased() == "rest" { notes.append(Note(hz: nil, beats: beats, text: "")); continue }
+    if t[0] == "-" || t[0] == "R" || t[0] == "r" || t[0].lowercased() == "rest" { notes.append(Note(hz: nil, beats: beats, text: "")); continue }
     guard let hz = pitch(t[0], transpose: transpose), t.count >= 3 else { fail("\(path) line \(n + 1): \(raw)") }
     notes.append(Note(hz: hz, beats: beats, text: t[2...].joined(separator: " ")))
 }
