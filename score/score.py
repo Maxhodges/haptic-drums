@@ -46,6 +46,15 @@ Any gesture made of clicks (click, clicks, ratchet, bounce) also takes:
 These draw from their own stream: adding metal= or glitch= to a line changes which clicks ring or glitch, never
 when or how loud the clicks are.
 
+Any line also takes:
+  echo     how many times the line comes back (each repeat copies every event of the line)
+  delay    seconds before the first repeat [0.4]; may ramp over the gesture's dur, so echoes tighten
+  fb       drive each repeat keeps [0.6]: 0.7 is about -6 dB per repeat on the pad, 1 never fades
+  shift    pitch ratio per repeat [1]: 0.97 sinks, 1.05 climbs
+  accel    delay ratio per repeat [1]: below 1 the repeats bunch up, so an echo turns into a ratchet
+  until    a hard stop, in seconds into the score: nothing from the line sounds after it, echoes included
+Adding echo settings to a line never changes the line's own events.
+
 A mix line scales whole layers: "mix drones=1.3 click=0.9" (drones = everything but taps; or name a gesture:
 pass, wash, swell, gate, sweep, tone). The pad's output goes roughly as drive squared, so ×1.4 is about +6 dB.
 
@@ -231,6 +240,42 @@ def expand(t0, gesture, kv, rng, fx):
         raise ValueError("no gesture called %s" % gesture)
     return out
 
+# where each message keeps its frequencies, level and length
+FREQS = {"/tone": (0,), "/sweep": (0, 1), "/swell": (0,), "/gate": (0,), "/wash": (0,)}
+LEVEL = {"/tone": 2, "/sweep": 3, "/swell": 2, "/gate": 2, "/wash": 2}
+LENGTH = {"/tone": 1, "/sweep": 2, "/swell": 1, "/gate": 1, "/wash": 1}
+
+def echoes(t0, kv, src, rng):
+    """Repeats of a line's events: echo count, delay seconds before the first, fb drive kept per repeat
+    (0.7 is about -6 dB on the pad; 1 never fades), shift pitch ratio per repeat, accel delay ratio per repeat
+    (below 1 the repeats bunch up into a ratchet). delay, fb and shift may ramp over the gesture's dur."""
+    n = max(0, int(kv["echo"].start(rng)))
+    span = kv["dur"].start(random.Random(0)) if "dur" in kv else 1.0
+    get = lambda k, d, x: (kv[k].at(x, rng) if k in kv else d)
+    out = []
+    for e in src:
+        x = min(1.0, max(0.0, (e.t - t0) / span)) if span > 0 else 0.0
+        delay, fb, shift, accel = max(0.008, get("delay", 0.4, x)), get("fb", 0.6, x), get("shift", 1.0, x), get("accel", 1.0, x)
+        dt, gain, ratio = 0.0, 1.0, 1.0
+        for k in range(n):
+            dt += delay * accel ** k; gain *= fb; ratio *= shift
+            args = list(e.args)
+            args[LEVEL[e.address]] = min(1.0, args[LEVEL[e.address]] * gain)
+            if args[LEVEL[e.address]] < 0.004: break
+            for i in FREQS[e.address]: args[i] = clampHz(args[i] * ratio)
+            out.append(Event(e.t + dt, e.cls, e.address, args, e.partials, e.length))
+    return out
+
+def cut(events, until):
+    """Nothing from a line sounds at or after until (seconds into the score): a hard stop, echoes included."""
+    out = []
+    for e in events:
+        if e.t >= until: continue
+        if e.t + e.length > until:
+            e.length = until - e.t; e.args[LENGTH[e.address]] = e.length
+        out.append(e)
+    return out
+
 def read_score(path, seed):
     events, prev, mix = [], 0.0, {}
     for n, raw in enumerate(open(path), 1):
@@ -255,12 +300,19 @@ def read_score(path, seed):
             # the gesture's own stream comes from the line without metal/glitch/dash, so adding those keeps every tap
             base = line
             for tok in toks[2:]:
-                if tok.split("=")[0].lower() in ("metal", "glitch", "dash", "hat", "hatlen", "hatlo", "hathi", "accent", "boost"):
+                if tok.split("=")[0].lower() in ("metal", "glitch", "dash", "hat", "hatlen", "hatlo", "hathi", "accent", "boost",
+                                                    "echo", "delay", "fb", "shift", "accel", "until"):
                     base = re.sub(r"\s+" + re.escape(tok) + r"(?=\s|$)", "", base, count=1)
             h = hashlib.sha256(("%d|%s" % (seed, base)).encode()).digest()
             hf = hashlib.sha256(("%d|fx|%s" % (seed, line)).encode()).digest()
-            events += expand(t, toks[1], kv, random.Random(int.from_bytes(h[:8], "big")),
-                             random.Random(int.from_bytes(hf[:8], "big")))
+            mine = expand(t, toks[1], kv, random.Random(int.from_bytes(h[:8], "big")),
+                          random.Random(int.from_bytes(hf[:8], "big")))
+            if "echo" in kv:
+                he = hashlib.sha256(("%d|echo|%s" % (seed, line)).encode()).digest()
+                mine += echoes(t, kv, mine, random.Random(int.from_bytes(he[:8], "big")))
+            if "until" in kv:
+                mine = cut(mine, kv["until"].start(random.Random(0)))
+            events += mine
         except ValueError as e:
             sys.exit("%s line %d: %s\n    %s" % (path, n, e, raw.rstrip()))
         prev = t

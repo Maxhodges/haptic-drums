@@ -65,6 +65,15 @@ They draw from their own random stream, so adding them to a line changes which c
 when or how loud the clicks are: adding `metal=0.06 glitch=0.03` to sketch 2's tap lines
 would keep it tap for tap the same.
 
+### Echoes
+
+Any line can come back: `echo=4 delay=0.8 fb=0.7` repeats every event of the line four times, 0.8 s apart,
+each repeat keeping 70% of the drive (about −6 dB on the pad). `fb=1` never fades. `shift=0.97` sinks each
+repeat in pitch, `1.05` climbs. `accel=0.8` shortens each gap, so an echo bunches up into a ratchet. `delay`,
+`fb` and `shift` can ramp over a gesture's `dur`, so the echoes of a stream of clicks can tighten as it goes.
+`until=130` is a hard stop: nothing from that line sounds after 130 s, echoes included. Adding echo settings
+never changes the line's own events.
+
 ### A mixer
 
 A line `mix drones=1.3 click=0.9` scales whole layers. `drones` is everything but the taps; a gesture name
@@ -84,6 +93,8 @@ and `mvmt-2.txt` (tiny cymbals, passing vehicles, a glitter, a shimmer; the same
 between 1.5 and 4 kHz, so v2 keeps the taps lower and harder and the vehicles quieter.
 `mvmt-2-v3` keeps the high taps and drives them hard; `v4` makes the passing objects heavy; `v5` adds
 dynamics: drones mixed up, taps a little lower, accents and louder glitches.
+`mvmt-3` is about memory: a motif and its echoes, which tighten into ratchets, stop fading and run away,
+then a hard stop, silence, and the motif alone.
 Revisions get new files (`-v2`, `-v3`…) so a version you liked never changes under you.
 
 Amplitudes and levels are absolute drive, 0 to 1. The server adds everything sounding, keeps the six loudest

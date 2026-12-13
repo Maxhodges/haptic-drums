@@ -1,0 +1,107 @@
+# mvmt 3: memory. Everything comes back. A short motif (three clicks and a falling sweep) is stated, and echoed;
+# the echoes tighten, speed up into ratchets, stop fading, and run away into a climb, with the low register held
+# back until then. A hard stop, two seconds of silence, and the motif alone again: the echo no longer answers,
+# until one last faint, late one. About 2:50.
+#
+# The motif is the same four lines each time; only its echo settings change (echo, delay, fb, shift, accel; see
+# score/README.md). On the pad fb=0.7 is about -6 dB per repeat; fb=1 never fades; accel below 1 bunches the
+# repeats into a ratchet. until= is a hard stop in seconds: everything in the runaway stops dead at 130 (2:10).
+
+# --- 1. the rule (0:00-0:40): the motif, and its echo
+
+0:01    click  hz=1260 amp=0.6 echo=2 delay=1.6 fb=0.55      # the motif, and it comes back
++0.18   click  hz=1590 amp=0.5 echo=2 delay=1.6 fb=0.55
++0.18   click  hz=1000 amp=0.7 echo=2 delay=1.6 fb=0.55
++0.2    sweep  from=1100 to=350 dur=0.6 level=0.45 echo=2 delay=1.6 fb=0.55
+
+0:08    click  hz=1260 amp=0.6 echo=3 delay=1.3 fb=0.6
++0.18   click  hz=1590 amp=0.5 echo=3 delay=1.3 fb=0.6
++0.18   click  hz=1000 amp=0.7 echo=3 delay=1.3 fb=0.6
++0.2    sweep  from=1100 to=350 dur=0.6 level=0.45 echo=3 delay=1.3 fb=0.6
+
+0:15    click  hz=1260 amp=0.6 echo=4 delay=1.1 fb=0.65 shift=0.97      # the echo starts to sink
++0.18   click  hz=1590 amp=0.5 echo=4 delay=1.1 fb=0.65 shift=0.97
++0.18   click  hz=1000 amp=0.7 echo=4 delay=1.1 fb=0.65 shift=0.97
++0.2    sweep  from=1100 to=350 dur=0.6 level=0.45 echo=4 delay=1.1 fb=0.65 shift=0.97
+
+0:22    clicks dur=18 hz=1000~1600 amp=0.35~0.6 gap=1.5~3 echo=2 delay=0.45 fb=0.55      # stray clicks, each answered
+
+0:28    click  hz=1260 amp=0.6 echo=4 delay=0.9 fb=0.65 shift=0.97
++0.18   click  hz=1590 amp=0.5 echo=4 delay=0.9 fb=0.65 shift=0.97
++0.18   click  hz=1000 amp=0.7 echo=4 delay=0.9 fb=0.65 shift=0.97
++0.2    sweep  from=1100 to=350 dur=0.6 level=0.45 echo=4 delay=0.9 fb=0.65 shift=0.97
+
+0:35    click  hz=1260 amp=0.7 echo=6 delay=0.5 accel=0.85 fb=0.8      # a first echo that hurries
+
+# --- 2. accumulation (0:40-1:30): echoes overlap and tighten; a floor rises; echoes turn into ratchets
+0:40    sweep  from=260 to=520 dur=50 level=0.22                       # the floor, rising an octave
+0:40    clicks dur=50 hz=1000~1800 amp=0.3~0.6 gap=1.2>0.25 metal=0.1 glitch=0.03 boost=1.6 echo=3 delay=0.6>0.15 fb=0.6
+0:55    gate   hz=200 dur=35 level=0.25 rate=2 ramp=4 duty=0.4 attack=3 release=0.5   # a pulse, speeding up
+
+0:45    click  hz=1260 amp=0.6 echo=4 delay=0.8 fb=0.7
++0.18   click  hz=1590 amp=0.5 echo=4 delay=0.8 fb=0.7
++0.18   click  hz=1000 amp=0.7 echo=4 delay=0.8 fb=0.7
++0.2    sweep  from=1100 to=350 dur=0.6 level=0.45 echo=4 delay=0.8 fb=0.7
+
+0:52    click  hz=1260 amp=0.8 echo=10 delay=0.3 accel=0.8 fb=0.88 shift=1.06   # an echo becomes a ratchet
+
+0:58    click  hz=1260 amp=0.6 echo=5 delay=0.6 fb=0.75 shift=1.02
++0.18   click  hz=1590 amp=0.5 echo=5 delay=0.6 fb=0.75 shift=1.02
++0.18   click  hz=1000 amp=0.7 echo=5 delay=0.6 fb=0.75 shift=1.02
++0.2    sweep  from=1100 to=350 dur=0.6 level=0.45 echo=5 delay=0.6 fb=0.75 shift=1.02
+
+1:03    click  hz=1590 amp=0.8 echo=10 delay=0.3 accel=0.8 fb=0.88 shift=1.06
+1:05    ratchet from=600 to=2400 count=16 dur=1.2 curve=1.5 amp=0.6 echo=2 delay=0.7 fb=0.6
+
+1:10    click  hz=1260 amp=0.6 echo=6 delay=0.45 fb=0.8 shift=1.03
++0.18   click  hz=1590 amp=0.5 echo=6 delay=0.45 fb=0.8 shift=1.03
++0.18   click  hz=1000 amp=0.7 echo=6 delay=0.45 fb=0.8 shift=1.03
++0.2    sweep  from=1100 to=350 dur=0.6 level=0.45 echo=6 delay=0.45 fb=0.8 shift=1.03
+
+1:14    click  hz=2000 amp=0.9 echo=10 delay=0.28 accel=0.8 fb=0.9 shift=1.06
+1:18    ratchet from=700 to=3000 count=18 dur=1 curve=1.5 amp=0.7 echo=2 delay=0.6 fb=0.65
+
+1:20    click  hz=1260 amp=0.6 echo=8 delay=0.35 fb=0.85 accel=0.9
++0.18   click  hz=1590 amp=0.5 echo=8 delay=0.35 fb=0.85 accel=0.9
++0.18   click  hz=1000 amp=0.7 echo=8 delay=0.35 fb=0.85 accel=0.9
++0.2    sweep  from=1100 to=350 dur=0.6 level=0.45 echo=8 delay=0.35 fb=0.85 accel=0.9
+
+1:25    click  hz=2520 amp=1 echo=12 delay=0.25 accel=0.8 fb=0.92 shift=1.05
+
+# --- 3. runaway (1:30-2:10): echoes stop fading, ratchets crowd in, the low register arrives, a climb; cut dead
+1:30    clicks dur=40 hz=1200~3500 amp=0.4~0.8 rate=6>30 metal=0.2 hat=0.2 glitch=0.04 boost=1.8 echo=1 delay=0.11 fb=0.7 until=130
+1:30    click  hz=1260 amp=0.6 echo=40 delay=0.45 accel=0.96 fb=1 until=130      # the motif that never stops coming back
++0.18   click  hz=1590 amp=0.5 echo=40 delay=0.45 accel=0.96 fb=1 until=130
++0.18   click  hz=1000 amp=0.7 echo=40 delay=0.45 accel=0.96 fb=1 until=130
++0.2    sweep  from=1100 to=350 dur=0.6 level=0.45 echo=40 delay=0.45 accel=0.96 fb=1 until=130
+
+1:35    sweep  from=200 to=1200 dur=35 level=0.35 until=130
+1:45    swell  hz=110 dur=25 level=0.55 attack=12 release=0.5 partials=3 tilt=0.7 until=130   # the low register, held back till now
+1:52    pass   hz=110 dur=18 level=0.7 speed=14 dist=5 at=0.85 partials=4 tilt=0.75 until=130    # arriving; cut before it passes
+1:40    ratchet from=500 to=2500 count=20 dur=1.5 curve=1.5 amp=0.6 echo=3 delay=0.5 accel=0.7 fb=0.9 until=130
+1:48    ratchet from=600 to=3000 count=20 dur=1.2 curve=1.5 amp=0.7 echo=3 delay=0.4 accel=0.7 fb=0.9 until=130
+1:54    ratchet from=700 to=3200 count=22 dur=1 curve=1.5 amp=0.8 echo=3 delay=0.35 accel=0.7 fb=0.9 until=130
+1:59    ratchet from=800 to=3500 count=24 dur=0.8 curve=1.5 amp=0.9 echo=4 delay=0.3 accel=0.7 fb=0.95 until=130
+2:03    ratchet from=900 to=3800 count=24 dur=0.6 curve=1.5 amp=1 echo=4 delay=0.25 accel=0.7 fb=0.95 until=130
+2:06    ratchet from=1000 to=4000 count=26 dur=0.5 curve=1.5 amp=1 echo=5 delay=0.2 accel=0.7 fb=1 until=130
+2:02    sweep  from=400 to=3800 dur=8 level=0.6 until=130                # the climb
+
+# --- 4. silence (2:10-2:12.5)
+
+# --- 5. aftermath (2:12.5-2:50): the motif alone; the echo no longer answers
+2:13    click  hz=1260 amp=0.6      # no echo
++0.18   click  hz=1590 amp=0.5
++0.18   click  hz=1000 amp=0.7
++0.2    sweep  from=1100 to=350 dur=0.6 level=0.45
+
+2:22    click  hz=1260 amp=0.6
++0.18   click  hz=1590 amp=0.5
++0.18   click  hz=1000 amp=0.7
++0.2    sweep  from=1100 to=350 dur=0.6 level=0.45
+
+2:30    pass   hz=130 dur=9 level=0.25 speed=15 dist=14 partials=2      # something far off: a memory
+
+2:41    click  hz=1260 amp=0.6 echo=1 delay=7 fb=0.35      # and one last echo, late and faint
++0.18   click  hz=1590 amp=0.5 echo=1 delay=7 fb=0.35
++0.18   click  hz=1000 amp=0.7 echo=1 delay=7 fb=0.35
++0.2    sweep  from=1100 to=350 dur=0.6 level=0.45 echo=1 delay=7 fb=0.35
