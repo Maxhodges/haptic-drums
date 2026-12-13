@@ -187,7 +187,8 @@ frame, so there is no audio-rate FM; an FM-like spectrum is set directly as six 
 ./haptic-gen --mutate 123 --class tone --amount 0.1   eight variations of it (--batch 12 for twelve)
 ./haptic-gen --batch 12 --seed 1 --dry                list without playing
 ./haptic-gen --batch 60 --seed 7 --external           a Magic Trackpad: its own modes, at --level 0.3 (full drive on it is painful)
-python3 -I analysis/slice.py take1.wav gen-7.csv      cut the recording into one WAV per sound
+python3 -I analysis/slice.py gen-7.wav gen-7.csv      cut the recording into one WAV per sound
+python3 -I analysis/slice.py gen-7.wav gen-7.csv --grid 4   also gen-7-grid.wav: every sound in a 4 s cell, for a sampler's beat slicing
 ```
 
 A sound is a class and a seed, and the same two always give the same frames (a SplitMix64 generator in the
@@ -212,7 +213,11 @@ seed, start time after the first click, duration, and the parameters as key=valu
 replayed or mutated. `analysis/slice.py` (standard library only) finds the opening clicks in the recording
 as three spikes 250 ms apart near 1945 Hz, checks the closing ones and stretches the times to match, and
 writes `<index>-<class>-<seed>.wav` for each sound, from its start to the next one's, ring-down included,
-both channels kept. It reports any slice that is near-silent.
+both channels kept. It reports any slice that is near-silent. Name the recording after the CSV
+(`gen-7.wav` for `gen-7.csv`). A sampler's onset detection cannot cut a batch, since a ratchet is twenty
+onsets and a fade-in is none, so `--grid 4` also writes `gen-7-grid.wav` with every sound in a cell of
+exactly 4 s (two bars at 120 bpm), in order: slice that by beats or into equal divisions and slice n is
+sound n.
 
 ## The sound lab
 

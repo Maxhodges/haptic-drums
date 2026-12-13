@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """slice.py: cuts a recording of a haptic-gen batch into one WAV per sound.
 
-    python3 -I analysis/slice.py recording.wav gen-7.csv [slices/]
+    python3 -I analysis/slice.py recording.wav gen-7.csv [slices/] [--grid 4]
 
 The recording is the batch as a contact mic and an air mic heard it, mono or stereo (both channels are
 kept), 16, 24 or 32-bit PCM (what the wave module reads; convert a float file first: afconvert -d LEI16
@@ -12,6 +12,10 @@ looked for where the CSV says they should be, and if found the times in between 
 Each sound is cut from its start to the next sound's start, so its ring-down is included, and written as
 <index>-<class>-<seed>.wav. Slices that are near-silent are reported: the sound may not have come out,
 or the alignment may be off.
+
+--grid <seconds> also writes gen-7-grid.wav: every sound in a cell of exactly that length, in order, so a
+sampler's beat or division slicing cuts it on the sounds (4 s is two bars at 120 bpm). A sound longer
+than the cell is cut there with a 10 ms fade; a shorter one is padded with silence.
 """
 import math
 import os
@@ -99,11 +103,45 @@ def find_triplet(env, hop, near=None, window=0.5):
     return None
 
 
+def fade_tail(data, ch, sw, frames):
+    """The last `frames` frames of PCM bytes faded linearly to silence."""
+    n = len(data) // (ch * sw)
+    if frames <= 0 or n == 0:
+        return data
+    frames = min(frames, n)
+    head = data[:(n - frames) * ch * sw]
+    tail = bytearray(data[(n - frames) * ch * sw:])
+    for f in range(frames):
+        g = 1 - (f + 1) / frames
+        for c in range(ch):
+            o = (f * ch + c) * sw
+            if sw == 2:
+                v = struct.unpack_from("<h", tail, o)[0]
+                struct.pack_into("<h", tail, o, int(v * g))
+            elif sw == 3:
+                v = int.from_bytes(tail[o:o + 3], "little", signed=True)
+                tail[o:o + 3] = int(v * g).to_bytes(3, "little", signed=True)
+            else:
+                v = struct.unpack_from("<i", tail, o)[0]
+                struct.pack_into("<i", tail, o, int(v * g))
+    return head + bytes(tail)
+
+
 def main():
-    if len(sys.argv) < 3:
+    args = sys.argv[1:]
+    grid = None
+    if "--grid" in args:
+        i = args.index("--grid")
+        try:
+            grid = float(args[i + 1])
+        except (IndexError, ValueError):
+            sys.exit("slice.py: --grid needs the cell length in seconds, e.g. --grid 4")
+        del args[i:i + 2]
+    if len(args) < 2:
         sys.exit(__doc__)
-    wav, csv = sys.argv[1], sys.argv[2]
-    outdir = sys.argv[3] if len(sys.argv) > 3 else os.path.splitext(os.path.basename(csv))[0] + "-slices"
+    wav, csv = args[0], args[1]
+    base = os.path.splitext(os.path.basename(csv))[0]
+    outdir = args[2] if len(args) > 2 else base + "-slices"
     rows, end = [], None
     for line in open(csv):
         p = line.rstrip("\n").split(",", 5)
@@ -152,6 +190,8 @@ def main():
     # The quiet stretch between the clicks' ring and the first sound gives the noise floor.
     floor = rms(t0 + 0.9, t0 + 1.4) + 1e-9
     quiet = []
+    cells = []
+    cut = 0
     for i, r in enumerate(rows):
         a = rec_time(r["start"])
         b = rec_time(rows[i + 1]["start"]) if i + 1 < len(rows) else (rec_time(end) - 0.02 if end is not None else a + r["dur"] + 1.0)
@@ -163,10 +203,26 @@ def main():
         w.setframerate(rate)
         w.writeframes(raw[fa * frame_bytes:fb * frame_bytes])
         w.close()
+        if grid:
+            n = int(grid * rate)
+            cell = raw[fa * frame_bytes:min(fb, fa + n) * frame_bytes]
+            if fb - fa > n:
+                cell = fade_tail(cell, ch, sw, int(0.01 * rate))
+                cut += 1
+            cells.append(cell + bytes(n * frame_bytes - len(cell)))
         level = rms(a, a + min(0.3, r["dur"] + 0.1))
         if level < 3 * floor:
             quiet.append((name, level / floor))
     print("%d slices written to %s/" % (len(rows), outdir))
+    if grid:
+        name = base + "-grid.wav"
+        w = wave.open(name, "wb")
+        w.setnchannels(ch)
+        w.setsampwidth(sw)
+        w.setframerate(rate)
+        w.writeframes(b"".join(cells))
+        w.close()
+        print("%s: %d cells of %g s, %d cut short with a fade" % (name, len(cells), grid, cut))
     for name, ratio in quiet:
         print("  near-silent: %s (%.1f× the noise floor)" % (name, ratio))
 
