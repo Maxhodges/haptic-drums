@@ -178,6 +178,7 @@ frame, so there is no audio-rate FM; an FM-like spectrum is set directly as six 
 ./haptic-gen --class tone --seed 123                  replay one sound
 ./haptic-gen --mutate 123 --class tone --amount 0.1   eight variations of it (--batch 12 for twelve)
 ./haptic-gen --batch 12 --seed 1 --dry                list without playing
+./haptic-gen --batch 60 --seed 7 --external           a Magic Trackpad: its own modes, at --level 0.3 (full drive on it is painful)
 python3 -I analysis/slice.py take1.wav gen-7.csv      cut the recording into one WAV per sound
 ```
 
@@ -189,7 +190,13 @@ sometimes stalling on a mode; **ratchet**, a train of bursts whose rate accelera
 between 4 and 60 a second, where it fuses into a pitch; **texture**, a random frequency every frame within
 a band, with a density of frames that sound. Short sounds are loud and long ones softer, since the plate's
 response changes so much with drive. Levels are the only volume and are never pushed past 1; the frames
-are whole periods of the loudest partial, at least 8 ms, on the wall clock, as in haptic-sweep.
+are whole periods of the loudest partial, at least 8 ms, on the wall clock, as in haptic-sweep. `--level`
+scales everything, sync clicks included, and every CSV row records the pad and the level it was played at.
+
+With `--external` the sounds sit on a Magic Trackpad's modes instead: 250, 740, 968, 1130, 1709 and 2126 Hz,
+from a sweep of one with `haptic-sweep --external` (`analysis/magic-trackpad-response.csv`). That pad is loud
+in a wide band from 100 to 320 Hz, fades above 2.2 kHz where the built-in pad is still strong, and at full
+drive is far louder than a MacBook's, so `--external` also sets the level to 0.3 unless `--level` says otherwise.
 
 A batch starts with the three sync clicks of `haptic-midi --clicks` (12 ms of 1 kHz, 250 ms apart), plays
 the sounds a second later, and ends with the clicks again. It writes `gen-<seed>.csv`: index, class,

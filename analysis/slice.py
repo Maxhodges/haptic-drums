@@ -72,9 +72,15 @@ def find_triplet(env, hop, near=None, window=0.5):
     if near is not None:
         lo = max(0, int((near - window) / hop))
         hi = min(hi, int((near + window) / hop))
+    # Each spike may land a hop or two off its nominal place (frame timing, a contact mic's sharp clicks),
+    # so every position is read as the strongest value within ±2 hops (±8 ms).
+    tol = 2
+
+    def at(j):
+        return max(env[max(0, j - tol):j + tol + 1]) / floor
+
     for i in range(lo, hi):
-        a, b, c = env[i] / floor, env[i + d] / floor, env[i + 2 * d] / floor
-        scores.append((min(a, b, c), i))
+        scores.append((min(at(i), at(i + d), at(i + 2 * d)), i))
     if not scores:
         return None
     best = max(scores)

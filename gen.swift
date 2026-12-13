@@ -17,7 +17,12 @@
 //   haptic-gen --class tone --seed 123        replay one sound: the same class and seed always give the same frames
 //   haptic-gen --mutate 123 --class tone --amount 0.1 [--batch 8]
 //         variations of a favourite: every random draw moved by up to ±amount. --variation <n> replays one.
-//   options: --dry (list, don't play; the CSV is still written, with planned times)  --external  --help
+//   options: --dry (list, don't play; the CSV is still written, with planned times)  --help
+//            --external   play through a Magic Trackpad: its own modes (250, 740, 968, 1130, 1709 and 2126 Hz; it
+//                         is loud from 100 to 320 Hz and fades above 2.2 kHz) and a master level of 0.3, since full
+//                         drive on it is painfully loud
+//            --level <0-1>  master level over every frame and the sync clicks (default 1, or 0.3 with --external);
+//                         the CSV records pad= and master= on every row, so a batch can be replayed exactly
 //
 // Classes: click (1 to 3 frames, on a plate mode or deliberately between two), tone (0.2 to 2 s, attack and
 // release, harmonic or inharmonic partials, vibrato, drift), sweep (log sweep, 0.2 to 4 s, either direction,
@@ -167,7 +172,10 @@ struct Sound {
     var duration: Double { frames.reduce(0) { $0 + $1.ms } / 1000 }
     var paramText: String { params.map { "\($0.0)=\($0.1)" }.joined(separator: " ") }
 }
-let modes: [Double] = [330, 390, 1080, 1250, 1540, 1920]
+let builtInModes: [Double] = [330, 390, 1080, 1250, 1540, 1920]
+let magicModes: [Double] = [250, 740, 968, 1130, 1709, 2126]     // measured with haptic-sweep on a Magic Trackpad
+var modes = builtInModes
+var master = 1.0                                                   // multiplies every level sent to the motor
 let classes = ["click", "tone", "sweep", "ratchet", "texture"]
 func fmt(_ x: Double, _ d: Int = 2) -> String { String(format: "%.\(d)f", x) }
 func clampHz(_ x: Double) -> Double { min(4000, max(100, x)) }
@@ -373,7 +381,7 @@ var dry = false
 /// Plays a sound's frames on the wall clock from the current t; returns when it is over.
 func playSound(_ s: Sound) {
     for f in s.frames {
-        if !dry && f.level > 0 && !f.tones.isEmpty { play(f.tones, ms: f.ms, level: Float(f.level)) }
+        if !dry && f.level > 0 && !f.tones.isEmpty { play(f.tones, ms: f.ms, level: Float(f.level * master)) }
         t += f.ms / 1000
         if !dry { waitUntil(start + UInt64(t * ticksPerSecond)); t = max(t, now()) }
     }
@@ -385,7 +393,7 @@ func silence(_ seconds: Double) {
 /// Three 12 ms bursts of 1 kHz, 250 ms apart, exactly as haptic-midi --clicks sends them.
 func syncClicks() {
     for i in 0..<3 {
-        if !dry { play([(1000, 1)], ms: 12, level: 1) }
+        if !dry { play([(1000, 1)], ms: 12, level: Float(master)) }
         if i < 2 { silence(0.25) }
     }
 }
@@ -400,6 +408,7 @@ func num(_ flag: String) -> Double {
     guard let s = args.first, let v = Double(s) else { fail("\(flag) needs a number.") }
     args.removeFirst(); return v
 }
+var levelArg: Double?
 while let a = args.first {
     args.removeFirst()
     switch a {
@@ -416,6 +425,7 @@ while let a = args.first {
         for c in only where !classes.contains(c) { fail("no class called \(c). Classes: \(classes.joined(separator: ", ")).") }
         if only.count == 1 { cls = only[0] }
     case "--external": preferExternal = true
+    case "--level": levelArg = num(a)
     case "--dry": dry = true
     case "--help", "-h":
         print("""
@@ -423,11 +433,17 @@ while let a = args.first {
             haptic-gen --batch 60 --seed 7 [--class click,tone,sweep,ratchet,texture] [--gap 1.5]
             haptic-gen --class tone --seed 123                     replay one sound
             haptic-gen --mutate 123 --class tone --amount 0.1      variations of it (--batch n of them, --variation n for one)
-            --dry lists without playing; --external plays through a Magic Trackpad
+            --dry lists without playing; --external plays through a Magic Trackpad, on its modes, at --level 0.3
+            --level <0-1> master level (default 1; with --external 0.3, full drive on a Magic Trackpad is painful)
         """); exit(0)
     default: fail("unknown option \(a). Try --help.")
     }
 }
+
+if preferExternal { modes = magicModes }
+master = min(1, max(0, levelArg ?? (preferExternal ? 0.3 : 1)))
+if master == 0 { fail("--level 0 would play nothing.") }
+let padText = "pad=\(preferExternal ? "magic" : "builtin") master=\(fmt(master))"
 
 // What to play: a list of sounds.
 var sounds: [Sound] = []
@@ -446,7 +462,7 @@ if let m = mutate {
     var r = Rng(batchSeed)
     for _ in 0..<batch { sounds.append(make(r.pick(only), seed: r.next() % 1_000_000)) }
     csvName = "gen-\(batchSeed).csv"
-    print("  batch of \(batch), seed \(batchSeed), classes \(only.joined(separator: ", "))")
+    print("  batch of \(batch), seed \(batchSeed), classes \(only.joined(separator: ", ")), \(padText)")
 } else if let seed = seedArg {
     guard let c = cls else { fail("--seed needs --class <one class>, or --batch <n> for a batch with that seed.") }
     sounds = [make(c, seed: seed)]
@@ -465,7 +481,7 @@ for (i, s) in sounds.enumerated() {
     let at = t
     print(String(format: "  %3d  %-8@ seed %-8llu  at %7.3f s  %5.2f s  %@", i, s.cls, s.seed, at, s.duration, s.paramText))
     fflush(stdout)
-    rows.append("\(i),\(s.cls),\(s.seed),\(fmt(at, 4)),\(fmt(s.duration, 4)),\(s.paramText)")
+    rows.append("\(i),\(s.cls),\(s.seed),\(fmt(at, 4)),\(fmt(s.duration, 4)),\(padText) \(s.paramText)")
     playSound(s)
     if i + 1 < sounds.count || withClicks { silence(gap) }
 }
