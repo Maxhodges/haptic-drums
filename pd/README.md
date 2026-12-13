@@ -47,3 +47,48 @@ is the point of doing it here rather than with MIDI CCs: `/ratchet` has seven.
 - Bursts arrive late or bunch: the server prints `late: n` on `/stop`. It runs 8 ms frames on the wall
   clock, so a gesture's bursts can't be closer than 8 ms; `/bounce` stops by itself when its intervals
   fall under that.
+
+## The piece: track 1, Scatter
+
+The piece is the trackpad learning what it can do, one parameter per track. Each track is its own patch,
+built on one shared abstraction, and sends `/tone` clicks to the server. Track 1 is `track1-scatter.pd`:
+isolated 8 ms clicks at the edge of perception that slowly start to relate to each other.
+
+Run it: start `./haptic-server --external`, open the patch (it connects and sends `/level 0.4`), start
+recording, click `start`. It runs for `length s` (180) and stops by itself. `stop` halts it early. `start`
+reseeds, so the same seed gives the same take; change `seed` for another take and keep the number in the
+file name (`track1-seed3.wav`). `click floor` is the quietest click that still reads on your recording:
+set it by ear, it is the amplitude the opening sits just above.
+
+What it does, as the position runs 0 → 1 over the length:
+
+| | first third | middle third | last third |
+|---|---|---|---|
+| gap before a click | 0.3 – 4 s | same | same |
+| frequency | 1900 – 2100 Hz | widens to 150 – 4000 Hz (log ramp) | stays wide |
+| amplitude | floor only | ceiling rises to 0.8, most draws stay faint | same |
+| stickiness | 0 | 0 | rises 0 → 0.7 |
+| mutation | 10% | 10% | 10% → 20% |
+
+The landmark, the first echo, is hand placed at `echo at s` (100): the scatter pauses, a strong low click
+(250 Hz, the Magic Trackpad's buildup mode) is answered 350 ms later by a close variation, and after 1.5 s
+the scatter resumes.
+
+### stickydice
+
+`stickydice.pd` is the shared core: every bang on its left inlet is one event, a list `gap hz amp` on its
+left outlet. First it rolls against stickiness: on a hit the event is a mutation of the last one, each value
+nudged by up to ±mutation and clamped to its range (right outlet 1); on a miss all three are fresh draws
+(right outlet 0). The middle inlet takes the current settings as one list,
+`stickiness mutation gapmin gapmax hzmin hzmax ampmin ampmax`, which the track patch recomputes every 50 ms
+from its position. The right inlet takes a seed; each of its four `[random]` objects gets its own derived
+seed, and seeding also forgets the last event. Average run length is 1 / (1 − stickiness): 0.5 gives runs of
+about 2, 0.9 about 10. Keep it under 1, or it is a random walk that nothing interrupts.
+
+Each value is a `dicevalue` with a mode argument: 0 draws linearly (gap), 1 log-uniform (frequency, so
+octaves are even), 2 skewed low, the roll cubed (amplitude, so most clicks stay faint however high the
+ceiling). Tracks 2 to 5 add duration and glide as more `dicevalue` instances.
+
+The plan called the message `/tone freq amp duration`; the server's order is `/tone hz seconds level`, and
+the patch sends `hz 0.008 amp`. The server clamps frequencies to 100 – 4000 Hz, which covers the band. The
+patches were written by a generator script rather than drawn, so the comments sit in a grid; move anything.

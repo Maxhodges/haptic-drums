@@ -166,7 +166,9 @@ base waveform on its own makes no sound). Timing, from send.py's bar, melody and
 783 frames, none started more than 2 ms late, every event within a millisecond of its timetag.
 
 [pd/README.md](pd/README.md) does the same for Pure Data: `pd/first.pd` is a metro sending `/hit kick 1`
-plus a ratchet and a bounce, standalone in plugdata or as a plugin inside Bitwig.
+plus a ratchet and a bounce, standalone in plugdata or as a plugin inside Bitwig. `pd/track1-scatter.pd` is track 1
+of a five-track piece, seeded random clicks that learn to relate, on the `stickydice` abstraction the other tracks
+will share.
 [strudel/README.md](strudel/README.md) goes from a fresh Strudel tab to the motor playing: Strudel's own
 relay (`npx @strudel/osc`, which needs Node 18 or newer) turns its WebSocket output into these UDP messages,
 and [strudel/first.js](strudel/first.js) is a pattern to start from.
