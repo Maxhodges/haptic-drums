@@ -41,6 +41,7 @@ It starts playing the first preset straight away. Press **q** to stop.
 ./haptic-drums --external               play through a Magic Trackpad instead of the built-in one
 ./haptic-drums --import kick.wav 1      turn a sample into a sound on track 1 (see Samples)
 ./haptic-midi song.mid                  play a MIDI file (see MIDI files)
+./haptic-server                         an OSC motor server for Strudel, Pd, SuperCollider, Max or Python (see OSC)
 ./haptic-drums --help
 ```
 
@@ -122,6 +123,41 @@ subs become their first octave up.
 An imported sample is a patch like any other: it sits after the built-in sounds on its track, the
 pitch knob transposes it an octave either way, decay below full shortens it, and it persists in the
 patches file. Up to 4 s per sample; a 2 s sample is 500 frames.
+
+## OSC
+
+`haptic-server` keeps the motor open and plays whatever arrives over OSC on UDP port 57120, so the
+sequencer is not the only way in: Strudel in a browser, Pure Data, SuperCollider, Max or a Python script
+sends events, and the server mixes them into 8 ms frames the way haptic-drums does, at most six tones at a
+time, loudest first. Mute your Mac and run it in its own window; it prints one line per event.
+
+```text
+./haptic-server                      listen on UDP 57120 (where Strudel's relay and SuperDirt clients send)
+./haptic-server --port 9000          another port;  --external  a Magic Trackpad;  --dry  log without the motor
+python3 strudel/send.py              a test from the terminal: a bar of drums, a melody, a click and a sweep
+```
+
+It takes OSC messages and bundles. A bundle's timetag schedules its messages; a timetag that is missing,
+immediate or already past plays at once.
+
+| Message | What it does |
+|---------|--------------|
+| `/dirt/play k v k v …` | A SuperDirt-style event, which is what Strudel sends. `s` is a patch name from patches.json (case, spaces and punctuation are ignored, so `paper_metal` is "paper metal"), a track whose saved patches play (`kick snare hat openhat clap tom`, or `bd sd hh oh cp lt`), `sine`, `tone` or `click`; anything else is a sine. `n` picks among a name's or track's patches. Pitch comes from `midinote` (69 = A4 = 440 Hz; Strudel sends it for every note, `c4` and `60` both being 60), else from `note` as semitones from middle C, or from `freq` in Hz. `gain` and `velocity` multiply, 0 to 1. `duration` or `sustain` is seconds; otherwise `legato` × `delta`, the event's length. `speed` plays a patch faster and higher, like tape. |
+| `/sweep from_hz to_hz seconds [level]` | A logarithmic sweep. Each frame is a whole number of periods, at least 8 ms. |
+| `/tone hz seconds [level]` | A steady sine. |
+| `/chord hz1 hz2 … seconds level` | Up to six sines together. The last two numbers are always seconds and level. |
+| `/sample name [level] [speed]` | A patch from patches.json, by name or track. |
+| `/stop` | Silence, drop what is scheduled, and print how many frames played since the last stop and how many started more than 2 ms late. |
+| `/level x` | Master level, 0 to 1. The motor is never driven past 1. |
+
+`sine` notes fade with the sound lab's tone envelope; `/tone`, `/chord` and `/sweep` hold steady, like
+haptic-sweep. `click` is one 8 ms burst of 1 kHz, the click haptic-sweep measured as best (the Gaussian
+base waveform on its own makes no sound). Timing, from send.py's bar, melody and sweep on a MacBook Pro:
+783 frames, none started more than 2 ms late, every event within a millisecond of its timetag.
+
+[strudel/README.md](strudel/README.md) goes from a fresh Strudel tab to the motor playing: Strudel's own
+relay (`npx @strudel/osc`, which needs Node 18 or newer) turns its WebSocket output into these UDP messages,
+and [strudel/first.js](strudel/first.js) is a pattern to start from.
 
 ## The sound lab
 
