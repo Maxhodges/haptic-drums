@@ -191,6 +191,7 @@ frame, so there is no audio-rate FM; an FM-like spectrum is set directly as six 
 ./haptic-gen --batch 60 --seed 7 --external           a Magic Trackpad: its own modes, at --level 0.3 (full drive on it is painful)
 python3 -I analysis/slice.py gen-7.wav gen-7.csv      cut the recording into one WAV per sound
 python3 -I analysis/slice.py gen-7.wav gen-7.csv --grid 4   also gen-7-grid.wav: every sound in a 4 s cell, for a sampler's beat slicing
+python3 -I analysis/sortslices.py gen-7.csv            copy the slices into gen-7-by-class/, one folder per class, named by pitch and shape
 ```
 
 A sound is a class and a seed, and the same two always give the same frames (a SplitMix64 generator in the

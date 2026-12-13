@@ -25,3 +25,4 @@ gen-*.csv
 *-slices/
 analysis/ringdown
 gen-*.wav
+*-by-class/
