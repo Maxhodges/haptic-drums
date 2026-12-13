@@ -210,7 +210,8 @@ def main():
                 cell = fade_tail(cell, ch, sw, int(0.01 * rate))
                 cut += 1
             cells.append(cell + bytes(n * frame_bytes - len(cell)))
-        level = rms(a, a + min(0.3, r["dur"] + 0.1))
+        # The loudest 0.3 s of the sound: a swell's first 0.3 s is silent by design.
+        level = max(rms(x, x + 0.3) for x in [a + k * 0.3 for k in range(max(1, int((r["dur"] + 0.1) / 0.3)))])
         if level < 3 * floor:
             quiet.append((name, level / floor))
     print("%d slices written to %s/" % (len(rows), outdir))
