@@ -226,8 +226,10 @@ Two phone recordings of `haptic-sweep` on a MacBook Pro (December 2025, an air g
   restarts. Frames of 50 ms and more also cost the note itself 6 to 10 dB. 8 ms frames stay. Below about
   230 Hz the motor is not a pitched instrument through the air; it is a click train that rings the plate.
   `haptic-sweep --frames` plays the test.
-- **Both players now apply a drive curve** from the measurement below: 60% up to 600 Hz, 35% from
-  600 Hz to 1.5 kHz, up to 70% by 2 kHz. `haptic-midi --flat` turns it off for comparison.
+- **The drive curve is off by default** (`--curve` turns it on in haptic-drums, haptic-midi and the sweep tests):
+  the raw signal is more expressive and interesting, and the curve is kept for when a tune has to be in tune.
+- **The measured drive curve** from the measurement below: 60% up to 600 Hz, 35% from
+  600 Hz to 1.5 kHz, up to 70% by 2 kHz. `haptic-midi --curve` turns it on.
 - **Drive level matters, differently in each register** (five tones, each at six drive levels, phone
   recording). At 400 Hz full drive is badly distorted: the 2nd harmonic ends up 14 dB above the note and
   the 850 Hz mode 21 dB above it, while at 20 to 35% drive the note is the loudest thing by a margin.

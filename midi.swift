@@ -15,7 +15,8 @@
 //            --bright         add a second harmonic to notes when there are spare tones
 //            --fixed          8 ms frames. By default each frame lasts a whole number of periods of the loudest
 //                             note (about 8 ms), so that note restarts at a zero crossing and stays clean.
-//            --flat           drive every note at full strength (no drive curve), for comparison
+//            --curve          apply the measured drive curve (60% up to 600 Hz, a third to 1.5 kHz, two thirds
+//                             above). Off by default: the raw signal is more expressive.
 //            --voices <n>     keep only the n highest sounding notes (1 = the melody alone)
 //            --map            play in the instrument's own scale: each wanted note becomes the nearest note the
 //                             plate can actually produce (measured: C#4, D#4, E4, F4, F#4, A4, A#4, C#5, D5), and
@@ -234,7 +235,7 @@ func readMIDI(_ path: String) throws -> Song {
 
 // MARK: - Playing
 
-var speed = 1.0, transpose = 0, from = 0.0, tau = 0.9, bright = false, gain = 1.0, dry = false, info = false, sync = true, flat = false, voices = 0, seconds = 0.0, clicks = false, fit = false, map = false
+var speed = 1.0, transpose = 0, from = 0.0, tau = 0.9, bright = false, gain = 1.0, dry = false, info = false, sync = true, curve = false, voices = 0, seconds = 0.0, clicks = false, fit = false, map = false
 var path: String?
 var args = Array(CommandLine.arguments.dropFirst())
 func num(_ flag: String) -> Double {
@@ -251,7 +252,7 @@ while let a = args.first {
     case "--gain": gain = num(a)
     case "--bright": bright = true
     case "--fixed": sync = false
-    case "--flat": flat = true
+    case "--curve": curve = true
     case "--voices": voices = Int(num("--voices"))
     case "--seconds": seconds = num("--seconds")
     case "--clicks": clicks = true
@@ -264,7 +265,7 @@ while let a = args.first {
         print("""
           haptic-midi <file.mid>  plays a MIDI file on the trackpad's haptic motor. Mute your Mac first.
           options: --speed <x>  --transpose <semitones>  --from <seconds>  --tau <seconds>  --bright
-                   --fixed (8 ms frames instead of frames synced to the loudest note)  --flat  --voices <n>  --fit  --map  --seconds <s>  --clicks  --gain <x>
+                   --fixed (8 ms frames instead of frames synced to the loudest note)  --curve  --voices <n>  --fit  --map  --seconds <s>  --clicks  --gain <x>
                    --external  --dry  --info
         """); exit(0)
     default: if a.hasPrefix("-") { fail("unknown option \(a)") } else { path = a }
@@ -400,7 +401,7 @@ while t < stopAt {
         if t > n.off { a *= exp(-(t - n.off) / 0.04) }
         if a < 0.004 { return true }
         let f = n.sendHz ?? hz(n.play)
-        tones.append((f, flat ? a : a * drive(f)))
+        tones.append((f, curve ? a * drive(f) : a))
         return false
     }
     tones.sort { $0.amp > $1.amp }

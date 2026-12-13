@@ -55,6 +55,7 @@ let actuationCreate = sym("MTActuationCreateFromDictionary", ActuationCreate.sel
 let actuationPlay = sym("MTActuationActuate", ActuationPlay.self)
 
 var preferExternal = false
+var useCurve = false            // --curve: apply the measured drive curve; off by default, the raw signal is more expressive
 var motor: CFTypeRef?
 var motorPointer: UnsafeMutableRawPointer?
 
@@ -600,7 +601,7 @@ func audioLoop() {
             let dt = beatNextAt - t
             if dt > 0.0035, dt < frame { frame = dt }
         }
-        for i in mix.indices { mix[i].amp *= drive(mix[i].hz) }   // the measured drive curve, per tone
+        if useCurve { for i in mix.indices { mix[i].amp *= drive(mix[i].hz) } }   // the measured drive curve, per tone, with --curve
         mix.sort { $0.amp > $1.amp }
         let use = Array(mix.prefix(6))
         let total = use.reduce(0) { $0 + $1.amp }
@@ -894,6 +895,7 @@ while !args.isEmpty {
         importJobs.append((args[0], track))
         args.removeFirst(2)
     case "--external": preferExternal = true
+    case "--curve": useCurve = true
     case "--help", "-h":
         print("""
         haptic-drums: a six-track step sequencer on the trackpad's haptic motor. Mute your Mac first.

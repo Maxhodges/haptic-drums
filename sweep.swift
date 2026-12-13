@@ -15,7 +15,7 @@
 //                                0.25 s gap, through the players' drive curve: which notes come out as themselves?
 //                                --hold <s> sets the note length (1.5 or 2 to judge by ear; the gap grows with it)
 //                                --compare plays each note on the Mac's speaker first (unmute it), then the trackpad
-//                                --flat ignores the drive curve: every note at --level (e.g. --flat --level 0.6)
+//                                every note at --level; --curve applies the measured drive curve instead
 //   haptic-sweep --levels        clicks, then 150, 220, 400, 1000 and 2000 Hz, each at 10, 20, 35, 50, 70 and
 //                                100% drive, 0.5 s a tone: does a softer drive give a cleaner tone? (about 30 s)
 //   options: --seconds <n>       sweep length (default 60)
@@ -120,7 +120,7 @@ func waitUntil(_ t: UInt64) {
 // MARK: - Standard MIDI File
 // MARK: - The signal
 
-var seconds = 60.0, lo = 50.0, hi = 6000.0, level: Float = 1, sync = true, dry = false, impulse = false, levels = false, scale = false, frames = false, hold = 0.75, compare = false, flat = false
+var seconds = 60.0, lo = 50.0, hi = 6000.0, level: Float = 1, sync = true, dry = false, impulse = false, levels = false, scale = false, frames = false, hold = 0.75, compare = false, curve = false
 var refs: [Double] = [100, 150, 200, 300, 400, 500, 700, 1000, 1500, 2000, 3000, 4000, 5000]
 var args = Array(CommandLine.arguments.dropFirst())
 func num(_ flag: String) -> Double {
@@ -133,7 +133,7 @@ while let a = args.first {
     case "--seconds": seconds = num(a)
     case "--hold": hold = num(a)
     case "--compare": compare = true
-    case "--flat": flat = true
+    case "--curve": curve = true
     case "--from": lo = num(a)
     case "--to": hi = num(a)
     case "--level": level = Float(num(a))
@@ -213,7 +213,7 @@ if frames {
         for ms in [8.0, 24.0, 48.0, 96.0] {
             minFrame = ms / 1000
             mark(String(format: "%@  %.0f Hz, frames of %.1f ms (at least %.0f ms)", name, hz, frameLength(hz) * 1000, ms))
-            tone(hz, 0.75, amp: Float(drive(hz)) * level); silence(0.25)
+            tone(hz, 0.75, amp: curve ? Float(drive(hz)) * level : level); silence(0.25)
         }
         silence(0.5)
     }
@@ -256,7 +256,7 @@ if scale {
     let names = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
     for key in 50...72 {   // D3 .. C5
         let hz = 440 * pow(2, Double(key - 69) / 12)
-        let amp = flat ? level : Float(drive(hz)) * level
+        let amp = curve ? Float(drive(hz)) * level : level
         mark(String(format: "%@%d  %.1f Hz at %.0f%% drive", names[key % 12], key / 12 - 1, hz, amp * 100))
         if compare { speaker(hz, hold * 0.6); silence(0.3) }
         tone(hz, hold, amp: amp); silence(hold / 3)
