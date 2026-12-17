@@ -1,4 +1,4 @@
-# demo: how low can the pad's difference tones go? Two notes make a third, at the gap between them. About 50 s.
+# demo: how low can the pad's difference tones go? Two notes make a third, at the gap between them. About 34 s.
 # Play with --sync. Drive is the total: in a pair each note gets half. Pitches sit on the firmware's apparent
 # 41.67 Hz steps, except the first pair, which is 100 and 150 Hz as asked.
 
