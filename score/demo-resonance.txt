@@ -1,0 +1,73 @@
+# demo: what resonates, and how hard do you have to push? 8 sounds, each at 4 drives (0.25, 0.5, 0.7, 1), 0.7 s long
+# with 0.8 s after each so the ring-out is heard. About 54 s. Play with --sync; keep the recording gain fixed.
+# The drive is the total: in a pair each tone gets half, so a pair at 0.5 or 1 has the same per-tone drive as the
+# single tones at 0.25 or 0.5. Extra notes in a pair that neither single makes at that drive come from mixing.
+# All pitches sit on multiples of 41.67 Hz (one cycle per 24 ms): the firmware appears to play only in steps of about that size.
+
+# --- A  1250 Hz alone
+0:00.00  tone   hz=1250.0 dur=0.7 level=0.25
+0:01.50  tone   hz=1250.0 dur=0.7 level=0.5
+0:03.00  tone   hz=1250.0 dur=0.7 level=0.7
+0:04.50  tone   hz=1250.0 dur=0.7 level=1
+
+# --- B  3000 Hz alone
+0:06.80  tone   hz=3000.0 dur=0.7 level=0.25
+0:08.30  tone   hz=3000.0 dur=0.7 level=0.5
+0:09.80  tone   hz=3000.0 dur=0.7 level=0.7
+0:11.30  tone   hz=3000.0 dur=0.7 level=1
+
+# --- C  1250 + 3000: far apart
+0:13.60  tone   hz=1250.0 dur=0.7 level=0.125
+0:13.60  tone   hz=3000.0 dur=0.7 level=0.125
+0:15.10  tone   hz=1250.0 dur=0.7 level=0.25
+0:15.10  tone   hz=3000.0 dur=0.7 level=0.25
+0:16.60  tone   hz=1250.0 dur=0.7 level=0.35
+0:16.60  tone   hz=3000.0 dur=0.7 level=0.35
+0:18.10  tone   hz=1250.0 dur=0.7 level=0.5
+0:18.10  tone   hz=3000.0 dur=0.7 level=0.5
+
+# --- D  1250 + 1292: one step apart, the closest the pad can do
+0:20.40  tone   hz=1250.0 dur=0.7 level=0.125
+0:20.40  tone   hz=1291.7 dur=0.7 level=0.125
+0:21.90  tone   hz=1250.0 dur=0.7 level=0.25
+0:21.90  tone   hz=1291.7 dur=0.7 level=0.25
+0:23.40  tone   hz=1250.0 dur=0.7 level=0.35
+0:23.40  tone   hz=1291.7 dur=0.7 level=0.35
+0:24.90  tone   hz=1250.0 dur=0.7 level=0.5
+0:24.90  tone   hz=1291.7 dur=0.7 level=0.5
+
+# --- E  1250 + 1875: a fifth
+0:27.20  tone   hz=1250.0 dur=0.7 level=0.125
+0:27.20  tone   hz=1875.0 dur=0.7 level=0.125
+0:28.70  tone   hz=1250.0 dur=0.7 level=0.25
+0:28.70  tone   hz=1875.0 dur=0.7 level=0.25
+0:30.20  tone   hz=1250.0 dur=0.7 level=0.35
+0:30.20  tone   hz=1875.0 dur=0.7 level=0.35
+0:31.70  tone   hz=1250.0 dur=0.7 level=0.5
+0:31.70  tone   hz=1875.0 dur=0.7 level=0.5
+
+# --- F  1042 + 1458: an uneasy interval
+0:34.00  tone   hz=1041.7 dur=0.7 level=0.125
+0:34.00  tone   hz=1458.3 dur=0.7 level=0.125
+0:35.50  tone   hz=1041.7 dur=0.7 level=0.25
+0:35.50  tone   hz=1458.3 dur=0.7 level=0.25
+0:37.00  tone   hz=1041.7 dur=0.7 level=0.35
+0:37.00  tone   hz=1458.3 dur=0.7 level=0.35
+0:38.50  tone   hz=1041.7 dur=0.7 level=0.5
+0:38.50  tone   hz=1458.3 dur=0.7 level=0.5
+
+# --- G  250 Hz alone: low, near the pad's strongest resonance
+0:40.80  tone   hz=250.0 dur=0.7 level=0.25
+0:42.30  tone   hz=250.0 dur=0.7 level=0.5
+0:43.80  tone   hz=250.0 dur=0.7 level=0.7
+0:45.30  tone   hz=250.0 dur=0.7 level=1
+
+# --- H  250 + 2042: thud and bark together, as in ep2d_DWI
+0:47.60  tone   hz=250.0 dur=0.7 level=0.125
+0:47.60  tone   hz=2041.7 dur=0.7 level=0.125
+0:49.10  tone   hz=250.0 dur=0.7 level=0.25
+0:49.10  tone   hz=2041.7 dur=0.7 level=0.25
+0:50.60  tone   hz=250.0 dur=0.7 level=0.35
+0:50.60  tone   hz=2041.7 dur=0.7 level=0.35
+0:52.10  tone   hz=250.0 dur=0.7 level=0.5
+0:52.10  tone   hz=2041.7 dur=0.7 level=0.5
