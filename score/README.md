@@ -5,6 +5,10 @@ settings. `score.py` turns each gesture into timed events and plays them on the 
 haptic-server. Record the pad while it plays; the score file is the composition, and changing one number and
 playing again is a revision.
 
+**The portal:** `python3 -I score/portal.py`, then http://localhost:8780. One page with every score (play buttons
+on the pad), the set for 12/26, the gestures, the commands and tools, what we've learned about the pad, and the
+recordings.
+
 ```text
 python3 -I score/score.py score/sketch-1.txt --dry     list every event and check the six-partial budget
 python3 -I score/score.py score/sketch-1.txt           play it (haptic-server running, --external for a Magic Trackpad)
