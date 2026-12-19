@@ -1,0 +1,12 @@
+# reverb-check: a 14 s loop for setting a reverb by ear. Loop it in the portal (tick Loop, then play).
+# 0:00 single clicks, 1.2 s apart: set PRE DELAY until each click pops out in front of its tail
+# 0:04 a quick ratchet: SIZE too big shows as a grainy flutter here
+# 0:05 the spoken ending, then a sung line: set REVERB TIME just short of the syllables blurring
+# the loop's 2 s gap: listen to the tail die away
+0:00     click  hz=1000 amp=0.6
+0:01.2   click  hz=1600 amp=0.6
+0:02.4   click  hz=700  amp=0.7
+0:04     ratchet from=1400 to=900 count=7 dur=0.45 amp=0.6
+0:05.2   speak text=yo-i_o-to-shi_o:0.5         level=0.6 syl=0.23 gap=0.14 scale=0.95 jitter=0 glide=0.5 release=0.12
+0:08     speak text=ra-i-ne-n_mo_yo-ro-shi-ku:0.25 level=0.6 syl=0.21 gap=0.12 scale=0.95 jitter=0 glide=0.5 release=0.12
+0:11     speak text=i:D4:0.5-ro:E4:0.5-ha:G4:1.2   level=0.55 scale=0.9 jitter=0 glide=0.7 attack=0.04 release=0.3

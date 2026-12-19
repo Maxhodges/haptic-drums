@@ -118,7 +118,7 @@ def server_running():
 class Player:
     def __init__(self):
         self.lock = threading.Lock(); self.stop_ev = None; self.thread = None
-        self.state = dict(playing=False, file=None, started=0.0, seconds=0.0, queue=[])
+        self.state = dict(playing=False, file=None, started=0.0, seconds=0.0, queue=[], loop=False)
     def stop(self):
         with self.lock:
             if self.stop_ev: self.stop_ev.set()
@@ -126,16 +126,17 @@ class Player:
         if th: th.join(timeout=2)
         SOCK.sendto(S.osc("/stop", []), DEST)
         self.state.update(playing=False, file=None, queue=[])
-    def start(self, ids, gap):
+    def start(self, ids, gap, loop=False):
         self.stop()
         ev = threading.Event()
-        th = threading.Thread(target=self._run, args=(ids, gap, ev), daemon=True)
+        th = threading.Thread(target=self._run, args=(ids, gap, ev, loop), daemon=True)
         with self.lock: self.stop_ev, self.thread = ev, th
         th.start()
-    def _run(self, ids, gap, stop):
+    def _run(self, ids, gap, stop, loop=False):
         SOCK.sendto(S.osc("/level", [OPTS["level"]]), DEST)
-        self.state.update(playing=True, queue=list(ids))
-        for n, sid in enumerate(ids):
+        self.state.update(playing=True, queue=list(ids), loop=loop)
+        seq = (sid for _ in iter(int, 1) for sid in ids) if loop else iter(ids)   # loop: round and round
+        for n, sid in enumerate(seq):
             if stop.is_set(): break
             events = S.read_score(os.path.join(SCORE, sid), OPTS["seed"])
             end = max(e.t + e.length for e in events)
@@ -149,7 +150,7 @@ class Player:
                     SOCK.sendto(S.bundle(origin + e.t, [S.osc(e.address, e.args)]), DEST)
                 time.sleep(0.005)
             t_gap = time.time() + gap
-            while not stop.is_set() and n < len(ids) - 1 and time.time() < t_gap: time.sleep(0.02)
+            while not stop.is_set() and (loop or n < len(ids) - 1) and time.time() < t_gap: time.sleep(0.02)
         if not stop.is_set(): self.state.update(playing=False, file=None, queue=[])
 
 P = Player()
@@ -214,7 +215,7 @@ class H(BaseHTTPRequestHandler):
             known = {s["id"] for s in scores() if not s["error"]}
             ids = [i for i in body.get("ids") or [] if i in known]
             if not ids: return self.send(400, '{"error":"no such score"}')
-            P.start(ids, float(body.get("gap", 3)))
+            P.start(ids, float(body.get("gap", 3)), bool(body.get("loop")))
             return self.send(200, "{}")
         if self.path == "/stop":
             P.stop(); return self.send(200, "{}")
@@ -273,7 +274,7 @@ details summary{cursor:pointer;color:var(--dim)}
 <header><div class="bar">
  <span class="brand">haptic-drums</span>
  <nav><a href="#gig">Gig</a><a href="#start">Start</a><a href="#scores">Scores</a><a href="#gestures">Gestures</a><a href="#tools">Tools</a><a href="#learned">Learned</a><a href="#recordings">Recordings</a><a href="#docs">Docs</a></nav>
- <div class="status"><span id="srv"><span class="dot"></span>server</span><span class="now" id="now"></span><button class="stop" onclick="stop()">■ Stop</button></div>
+ <div class="status"><span id="srv"><span class="dot"></span>server</span><span class="now" id="now"></span><label class="small" title="play the score round and round, 2 s apart"><input type="checkbox" id="loop"> Loop</label><button class="stop" onclick="stop()">■ Stop</button></div>
 </div></header>
 <main>
 <h1>The trackpad, played</h1>
@@ -326,6 +327,7 @@ const CMDS=[
  ["The motor server, for the Magic Trackpad","./haptic-server --external"],
  ["This portal","python3 -I score/portal.py      # then open http://localhost:8780"],
  ["Play a score from the terminal","python3 -I score/score.py score/sketch-voice-v6.txt --countdown 5"],
+ ["Set a reverb: loop the 14 s test","tick Loop at the top of this page, then ▶ Pad on reverb-check (Scores → Demos and tests)"],
  ["Check a score without playing","python3 -I score/score.py score/mvmt-3.txt --dry | head -3"],
  ["Start partway through","python3 -I score/score.py score/mvmt-3.txt --from 85"],
  ["Record the contact mic (60 s)",'sox -q -t coreaudio "Volt 2" -c 2 -r 48000 -b 24 take.wav trim 0 60'],
@@ -371,13 +373,13 @@ function render(){
 }
 function copy(b){navigator.clipboard.writeText(b.previousElementSibling.textContent);b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1200)}
 async function post(u,b){await fetch(u,{method:'POST',body:JSON.stringify(b||{})})}
-function play(ids){post('/play',{ids,gap:4})}
+function play(ids){const loop=document.getElementById('loop').checked;post('/play',{ids,gap:loop?2:4,loop})}
 function playSet(){play(D.set.filter(s=>s[3]).flatMap(s=>s[3]))}
 function stop(){post('/stop');document.querySelectorAll('audio').forEach(a=>a.pause())}
 document.addEventListener('keydown',e=>{if(['INPUT','TEXTAREA'].includes(e.target.tagName))return;if(e.key===' '||e.key==='Escape'){e.preventDefault();stop()}});
 async function poll(){try{const s=await (await fetch('/status')).json();
  document.getElementById('srv').innerHTML=`<span class="dot ${s.server?'ok':'no'}"></span>${s.server?'server on':'server off'}`;
- document.getElementById('now').textContent=s.playing&&s.file?`▶ ${s.file}  ${s.elapsed.toFixed(0)} / ${s.seconds.toFixed(0)} s`:'';
+ document.getElementById('now').textContent=s.playing&&s.file?`▶ ${s.file}  ${s.elapsed.toFixed(0)} / ${s.seconds.toFixed(0)} s${s.loop?'  ⟲ loop':''}`:'';
  document.querySelectorAll('.row').forEach(r=>{const on=s.playing&&s.file===r.dataset.id;r.classList.toggle('playing',on);
   r.querySelector('.prog').style.width=on?Math.min(100,100*s.elapsed/Math.max(s.seconds,.01))+'%':'0'})}catch(e){}
  setTimeout(poll,250)}
