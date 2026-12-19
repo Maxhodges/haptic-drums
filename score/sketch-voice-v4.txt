@@ -1,0 +1,18 @@
+# sketch-voice-v4, "iroha": the Iroha (Heian era, public domain) sung by one voice, slowly, in the yo scale
+# (D E G A B). Every kana is one even syllable, as Japanese is timed; long last syllables melt into the next
+# line. One voice, almost no layers: a faint delay on a few lines only. About 1 min.
+# Syllables: i-ro-ha-ni-ho-he-to chi-ri-nu-ru-wo / wa-ka-yo-ta-re-so tsu-ne-na-ra-mu /
+#            u-wi-no-o-ku-ya-ma ke-fu-ko-e-te / a-sa-ki-yu-me-mi-shi we-hi-mo-se-su
+0:00     breath dur=1.8 level=0.04>0.16 lo=800 hi=2400 attack=1.2 release=0.5
+0:01.5   speak text=i:D4:0.5-ro:E4:0.5-ha:G4:1_ni:A4:0.5-ho:G4:0.5-he:E4:0.5-to:D4:1.4   level=0.55 gap=0.06 scale=0.9 jitter=0.01 wander=0.06 glide=0.7 attack=0.05 release=0.3
+0:07.4   speak text=chi:E4:0.4-ri:G4:0.4-nu:A4:0.5-ru:B4:0.6-wo:A4:2                     level=0.55 scale=0.9 jitter=0.01 wander=0.08 glide=0.7 release=0.6 echo=1 delay=0.45 fb=0.25
+0:12.5   speak text=wa:D5:0.6-ka:B4:0.4-yo:A4:0.9_ta:G4:0.4-re:A4:0.4-so:G4:1.2           level=0.55 gap=0.06 scale=0.9 jitter=0.01 wander=0.06 glide=0.7
+0:17     speak text=tsu:E4:0.4-ne:G4:0.4-na:A4:0.4-ra:G4:0.4-mu:E4:2.2                    level=0.5 scale=0.9 jitter=0.01 wander=0.08 glide=0.7 release=1
+0:22.5   breath dur=1.5 level=0.14 lo=800 hi=2400 attack=0.3 release=1
+# a wordless line between the halves: just the vowels, melting
+0:24     speak text=a:A4:0.7-o:G4:0.7-e:E4:0.7-o:D4:1.8                                   level=0.45 scale=0.85 jitter=0.01 wander=0.12 glide=0.95 attack=0.3 release=1 echo=1 delay=0.5 fb=0.25
+0:29     speak text=u:D4:0.6-wi:E4:0.4-no:G4:0.8_o:A4:0.5-ku:G4:0.4-ya:A4:0.5-ma:B4:1.6     level=0.55 gap=0.06 scale=0.9 jitter=0.01 wander=0.06 glide=0.7
+0:34.5   speak text=ke:A4:0.4-fu:G4:0.4-ko:E4:0.5-e:G4:0.5-te:A4:1.8                       level=0.55 scale=0.9 jitter=0.01 wander=0.08 glide=0.7 release=0.6
+0:39     speak text=a:D5:0.6-sa:B4:0.4-ki:A4:0.5_yu:G4:0.5-me:A4:0.5-mi:B4:0.5-shi:A4:1.6  level=0.55 gap=0.06 scale=0.9 jitter=0.01 wander=0.06 glide=0.7
+0:44.5   speak text=we:G4:0.5-hi:E4:0.5-mo:D4:0.6-se:E4:0.6-su:D4:3                        level=0.5>0.35 scale=0.9 jitter=0.01 wander=0.1 glide=0.7 release=1.5 echo=1 delay=0.5 fb=0.25
+0:50     vowel v=m dur=5 level=0.3 jitter=0.01 wander=0.05 attack=1 release=3.5 note=D4
