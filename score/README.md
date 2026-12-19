@@ -49,6 +49,7 @@ text, so editing one line leaves every other line exactly as it was.
 | `gate` | hz dur level (0.5) rate (6) duty (0.5) depth (1) ramp (1) attack (0.1) release soft (0) | a chopped tone whose rate glides |
 | `wash` | hz dur level (0.4) width (2) density (0.6) attack release partials (1) | random frequencies in a band, density swelling and falling |
 | `vowel` | v (a) dur (2) level (0.5) glide (0.4) attack (0.08) release (0.15) note | a voice: frames of formant tones. `v` is a vowel (a i u e o, or m n for a hum) or several in turn, gliding between them (`v=aoi`); `note=D5` puts the first formant on a pitch |
+| `breath` | dur (2) level (0.2) lo (900) hi (2600) attack release frame (0.024) | a whisper: two random tones in the band each frame, frames long enough for the Magic Trackpad |
 | `speak` | text level (0.5) syl (0.25) gap (0.15) glide (0.4) attack (0.03) release (0.06) note stammer | romaji syllables split by `-`, words by `_`: `text=yu-ku-to-shi_ku-ru-to-shi`. A syllable may add `:note` and `:seconds` (`dai:D5:1.2`); write sharps as flats (`Gb4`), as `#` starts a comment. Settings ramp over the syllables. `stammer` is the chance a syllable's start is tried 1–3 times first |
 
 ### Voices
@@ -56,7 +57,8 @@ text, so editing one line leaves every other line exactly as it was.
 `vowel` and `speak` also take `formants` (2; 1–3), `scale` (1; formant scale: 0.7 bigger and darker, 1.3 smaller),
 `jitter` (0.03; random wobble of each formant per frame), `frame` (0.024 s per frame; random or longer frames make
 the buzz grainy), `stutter` (chance per frame of the frame frozen and chopped) and `jump` (chance per frame of a
-glitch to another vowel). On the Magic Trackpad every frame is one ~11 ms burst on a ~24 ms grid, so a held vowel
+glitch to another vowel). `wander` (0.15 is about ±15%) drifts the formants slowly and smoothly, changing
+direction every `wrate` (0.4) s: organic where `jitter` is gritty. On the Magic Trackpad every frame is one ~11 ms burst on a ~24 ms grid, so a held vowel
 is a 42 Hz buzz, like vocal fry. Formants above 1.6 kHz are sent 3× stronger, as the pad plays them about 10 dB weaker.
 Measured on 19 Dec 2026, the five vowels come out 4.5–12 dB apart in spectral shape: i and o differ most, a and u least.
 

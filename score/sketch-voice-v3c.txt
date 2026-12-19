@@ -1,0 +1,10 @@
+# sketch-voice-v3c, "overheard": murmured speech, quiet and quick, two speakers half under a hum, as if through
+# a wall; then one phrase surfaces, close and clear. Smooth frames, no stammer. About 30 s.
+0:00     vowel v=m     dur=24 level=0.22 jitter=0.01 wander=0.08 attack=3 release=4
+0:02     speak text=yu-ku-to-shi_ma-da_ku-ru-to-shi_so-re-wa    level=0.28 syl=0.13~0.2 gap=0.2~0.5 scale=0.8 jitter=0.02 wander=0.12
+0:05.5   speak text=a-no_hi-to_ku-ru_ko-ko-ni                    level=0.22 syl=0.12~0.18 gap=0.3~0.6 scale=1.15 jitter=0.02 wander=0.12
+0:10     speak text=to-shi_wa_ka-wa-ru_yu-ku                     level=0.3 syl=0.13~0.22 gap=0.2~0.5 scale=0.8 jitter=0.02 wander=0.12
+0:13     speak text=ma-ta_ku-ru_ma-ta                            level=0.22 syl=0.12~0.2 gap=0.3~0.7 scale=1.15 jitter=0.02 wander=0.12
+0:17     breath dur=2 level=0.18 lo=800 hi=2400 attack=0.6 release=1
+0:20     speak text=yu-ku-to-shi_ku-ru-to-shi   level=0.6 syl=0.38 gap=0.6 scale=0.8 jitter=0.01 wander=0.08 glide=0.6
+0:26     breath dur=3 level=0.15>0.03 lo=800 hi=2400 attack=0.3 release=2

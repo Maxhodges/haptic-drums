@@ -1,0 +1,10 @@
+# sketch-voice-v3a, "breathing": one voice, smooth and slow, always changing shape; breath between phrases;
+# phrases overlap so nothing stops dead. No words, no stutters. wander drifts the vowel slowly (organic),
+# jitter is kept tiny (gritty). About 30 s.
+0:00     breath dur=2.5 level=0.05>0.2 lo=800 hi=2400 attack=1.5 release=0.8
+0:02     vowel v=oaeo  dur=8 level=0.5 scale=0.7 jitter=0.01 wander=0.15 glide=0.9 attack=2 release=2.5
+0:09     breath dur=2 level=0.18 lo=800 hi=2400 attack=0.3 release=1.5
+0:10.5   vowel v=uia   dur=7 level=0.45 scale=0.75 jitter=0.01 wander=0.2 glide=0.9 attack=1.5 release=3
+0:16     vowel v=m     dur=6 level=0.3 jitter=0.01 wander=0.1 attack=1.5 release=3
+0:20.5   breath dur=2.5 level=0.2 lo=800 hi=2400 attack=0.4 release=2
+0:22.5   vowel v=aoe   dur=7.5 level=0.5 scale=0.65 jitter=0.01 wander=0.2 glide=0.9 attack=2 release=4

@@ -47,6 +47,10 @@ Gestures and their settings (defaults in brackets):
            Magic Trackpad plays one ~11 ms burst per ~24 ms anyway, so 0.024 is its fastest; longer is grainier
            stutter  chance per frame (0…1) of a stutter: the frame frozen and chopped on and off a few times
            jump     chance per frame (0…1) of a glitch to another vowel for a few frames
+           wander   slow smooth drift of the formants (0.15 is about ±15%), new direction every wrate[0.4] s:
+                    organic, where jitter is gritty
+  breath   dur[2] level[0.2] lo[900] hi[2600] attack release frame[0.024]
+           a whisper: two random tones in the band each frame, frames long enough for the Magic Trackpad
 
 Any gesture made of clicks (click, clicks, ratchet, bounce) also takes:
   metal    chance (0…1) that a click rings like struck metal: inharmonic partials for 12–24 ms
@@ -270,6 +274,10 @@ def expand(t0, gesture, kv, rng, fx):
             """A voiced sound: every frame plays the formants shape(0…1) gives, as tones. xat(t) is where in the
             gesture a moment falls, for settings that ramp."""
             t, chop, frozen, jump = 0.0, 0, None, (None, 0)
+            wk, wr = None, 0.4
+            if "wander" in kv:                          # slow smooth drift: random knots every wrate s, eased between
+                wr = max(0.05, num("wrate", 0.4))
+                wk = [[2 * rng.random() - 1 for _ in range(3)] for _ in range(int(dur / wr) + 3)]
             while t < dur - 1e-9:
                 x = xat(t)
                 fl = max(0.008, v("frame", 0.024).at(x, rng))
@@ -278,6 +286,9 @@ def expand(t0, gesture, kv, rng, fx):
                     fs, jump = list(jump[0]), (jump[0], jump[1] - 1)
                 elif "jump" in kv and fx.random() < kv["jump"].at(x, fx):   # a glitch to another vowel
                     jv = VOWELS["aiueo"[fx.randint(0, 4)]]; jump = (jv, fx.randint(1, 5)); fs = list(jv)
+                if wk:
+                    p = t / wr; k = int(p); u = p - k; u = u * u * (3 - 2 * u); wa = kv["wander"].at(x, rng)
+                    fs = [f * math.exp(wa * (wk[k][i] * (1 - u) + wk[k + 1][i] * u)) for i, f in enumerate(fs)]
                 sh, jit = v("scale", 1).at(x, rng), v("jitter", 0.03).at(x, rng)
                 fs = [f * sh * math.exp(jit * (2 * rng.random() - 1)) for f in fs]
                 if pitch: fs[0] = pitch
@@ -371,6 +382,19 @@ def expand(t0, gesture, kv, rng, fx):
                 t += cons(t, c, lev, sh)
                 voice(t, length, shape, lev, num("attack", 0.03), min(length / 2, num("release", 0.06)), pitch, xat)
                 t += length
+    elif g == "breath":
+        # a whisper: two random tones in a band each frame; frames of at least 24 ms, which the pad plays
+        dur, lev = num("dur", 2), v("level", 0.2)
+        lo, hi = num("lo", 900), num("hi", 2600)
+        att, rel = num("attack", dur / 3), num("release", dur / 2)
+        t = 0.0
+        while t < dur - 1e-9:
+            x = t / dur; fl = max(0.024, v("frame", 0.024).at(x, rng)); d = min(fl, dur - t)
+            env = min(1.0, (t + fl) / att if att > 0 else 1.0, (dur - t) / rel if rel > 0 else 1.0)
+            a = max(0.0, min(1.0, lev.at(x, rng) * env / 2))
+            for _ in range(2):
+                out.append(Event(t0 + t, "voice", "/tone", [clampHz(lo * (hi / lo) ** rng.random()), d, a], 1, d))
+            t += fl
     else:
         raise ValueError("no gesture called %s" % gesture)
     return out

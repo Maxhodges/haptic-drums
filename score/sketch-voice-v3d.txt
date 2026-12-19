@@ -1,0 +1,8 @@
+# sketch-voice-v3d, "lullaby": Daisy Bell (public domain) sung slowly and smoothly, the first formant on the
+# melody, breath between the lines, no glitches. Uncanny by being gentle. About 30 s.
+0:00     breath dur=2 level=0.05>0.18 lo=800 hi=2400 attack=1.2 release=0.6
+0:02     speak text=dei:D5:1.5-zii:B4:1.5_dei:G4:1.5-zii:D4:2   level=0.55 gap=0.25 scale=0.85 jitter=0.01 wander=0.08 glide=0.7 release=0.4
+0:10     breath dur=1.6 level=0.16 lo=800 hi=2400 attack=0.4 release=1
+0:12     speak text=gi:E4:0.5_mi:Gb4:0.5_yo:G4:0.5_a:E4:0.9-n:E4:0.15-sa:G4:0.5_du:D4:3.5   level=0.55 gap=0.05 scale=0.85 jitter=0.01 wander=0.08 glide=0.7 release=0.8
+0:21     breath dur=2 level=0.15 lo=800 hi=2400 attack=0.4 release=1.4
+0:23.5   vowel v=m dur=6 level=0.35 jitter=0.01 wander=0.06 attack=1 release=4 note=D4
