@@ -47,6 +47,7 @@ Gestures and their settings (defaults in brackets):
            Magic Trackpad plays one ~11 ms burst per ~24 ms anyway, so 0.024 is its fastest; longer is grainier
            stutter  chance per frame (0…1) of a stutter: the frame frozen and chopped on and off a few times
            jump     chance per frame (0…1) of a glitch to another vowel for a few frames
+           keepf1   1: with a note, play it as an extra partial and keep F1, so a and u stay apart when sung
            wander   slow smooth drift of the formants (0.15 is about ±15%), new direction every wrate[0.4] s:
                     organic, where jitter is gritty
   breath   dur[2] level[0.2] lo[900] hi[2600] attack release frame[0.024]
@@ -268,6 +269,7 @@ def expand(t0, gesture, kv, rng, fx):
         out.append(Event(t0, "wash", "/wash", args, int(args[7]), dur))
     elif g in ("vowel", "speak"):
         nf = max(1, min(3, int(num("formants", 2))))
+        keepf1 = num("keepf1", 0) > 0
         def burst(t, hz, d, a):
             out.append(Event(t, "voice", "/tone", [clampHz(hz), d, max(0.0, min(1.0, a))], 1, d))
         def voice(ta, dur, shape, lev, att, rel, pitch, xat):
@@ -291,7 +293,9 @@ def expand(t0, gesture, kv, rng, fx):
                     fs = [f * math.exp(wa * (wk[k][i] * (1 - u) + wk[k + 1][i] * u)) for i, f in enumerate(fs)]
                 sh, jit = v("scale", 1).at(x, rng), v("jitter", 0.03).at(x, rng)
                 fs = [f * sh * math.exp(jit * (2 * rng.random() - 1)) for f in fs]
-                if pitch: fs[0] = pitch
+                if pitch:                               # keepf1: the note is an extra partial, so F1 still tells a from u
+                    if keepf1: fs = [pitch] + fs[:nf]
+                    else: fs[0] = pitch
                 silent = False
                 if chop > 0:                            # a stutter: the frozen frame, chopped on and off
                     fs, silent, chop = frozen, chop % 2 == 0, chop - 1
@@ -299,8 +303,12 @@ def expand(t0, gesture, kv, rng, fx):
                     chop, frozen = fx.randint(3, 9), fs
                 env = min(1.0, (t + fl) / att if att > 0 else 1.0, (dur - t) / rel if rel > 0 else 1.0)
                 if not silent and env > 0:
-                    ws = [VWEIGHT[i] * (3.0 if fs[i] > 1600 else 1.0) for i in range(nf)]; tw = sum(ws)
-                    for i in range(nf): burst(ta + t, fs[i], min(fl, dur - t), lev * env * ws[i] / tw)
+                    if keepf1 and pitch:
+                        ws = [1.0] + [VWEIGHT[i] * (3.0 if fs[i + 1] > 1600 else 1.0) for i in range(nf)]
+                    else:
+                        ws = [VWEIGHT[i] * (3.0 if fs[i] > 1600 else 1.0) for i in range(nf)]
+                    tw = sum(ws)
+                    for i in range(len(ws)): burst(ta + t, fs[i], min(fl, dur - t), lev * env * ws[i] / tw)
                 t += fl
         def glide_through(seq, glide, pre=None):
             n = len(seq)

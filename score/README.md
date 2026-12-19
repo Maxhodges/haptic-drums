@@ -57,7 +57,8 @@ text, so editing one line leaves every other line exactly as it was.
 `vowel` and `speak` also take `formants` (2; 1–3), `scale` (1; formant scale: 0.7 bigger and darker, 1.3 smaller),
 `jitter` (0.03; random wobble of each formant per frame), `frame` (0.024 s per frame; random or longer frames make
 the buzz grainy), `stutter` (chance per frame of the frame frozen and chopped) and `jump` (chance per frame of a
-glitch to another vowel). `wander` (0.15 is about ±15%) drifts the formants slowly and smoothly, changing
+glitch to another vowel). `keepf1=1` plays a sung note as an extra partial and keeps the first formant, so a and u stay apart when
+sung (by default the note replaces F1). `wander` (0.15 is about ±15%) drifts the formants slowly and smoothly, changing
 direction every `wrate` (0.4) s: organic where `jitter` is gritty. On the Magic Trackpad every frame is one ~11 ms burst on a ~24 ms grid, so a held vowel
 is a 42 Hz buzz, like vocal fry. Formants above 1.6 kHz are sent 3× stronger, as the pad plays them about 10 dB weaker.
 Measured on 19 Dec 2026, the five vowels come out 4.5–12 dB apart in spectral shape: i and o differ most, a and u least.
