@@ -1,0 +1,44 @@
+# sketch-voice: something learning to speak. First raw vowels, too big and unsteady; then shapes, gliding
+# and glitching; then syllables, stammered; then words; then it tries to sing.
+# The words are 行く年 来る年, yuku toshi kuru toshi, "the year going, the year coming".
+# On the Magic Trackpad every frame is one ~11 ms burst on a ~24 ms grid, so a held vowel is a 42 Hz buzz,
+# like vocal fry. Long and random frames (frame=0.05~0.09) make it grainier and less sure of itself.
+# About 1:55.  python3 -I score/score.py score/sketch-voice.txt
+
+# --- 1  first sounds: single vowels, big (scale below 1) and unsteady, long silences
+0:00     vowel v=o    dur=3.5 level=0.3>0.6 scale=0.6 jitter=0.25 frame=0.05~0.09 attack=1.5 release=1
+0:06     vowel v=a    dur=2.5 level=0.55 scale=0.65 jitter=0.2 frame=0.04~0.08 attack=0.6 release=0.8 echo=2 delay=1.1 fb=0.5
+0:11.5   vowel v=e    dur=1 level=0.5 scale=0.7 jitter=0.15 frame=0.03~0.06 stutter=0.08
+0:13.5   vowel v=e    dur=3 level=0.6 scale=0.7 jitter=0.12 frame=0.024~0.05 attack=0.3 release=1.2
+0:19     vowel v=m    dur=4 level=0.4 jitter=0.05 attack=1 release=2       # a hum
+
+# --- 2  shapes: the vowels start to move, glide into each other and glitch
+0:24.5   vowel v=oa     dur=2.5 level=0.6 scale=0.75 jitter=0.1 frame=0.03~0.05 glide=0.8
+0:28     vowel v=aiaia  dur=2 level=0.55 scale=0.8 jitter=0.08 glide=0.5 stutter=0.04 jump=0.03
+0:31.5   vowel v=ieaou  dur=4 level=0.6 scale=0.8>1 jitter=0.06 glide=0.6 stutter=0.05
+0:36.5   vowel v=ou     dur=0.5 level=0.6 scale=0.8 echo=5 delay=0.4 fb=0.75 accel=0.85
+0:39.5   vowel v=aeiou  dur=6 level=0.55 scale=0.85>1 jitter=0.05 glide=0.3 jump=0.04 stutter=0.03
+0:41     vowel v=a      dur=0.25 level=0.3 scale=1.3 echo=8 delay=0.5 fb=0.7     # a second, smaller voice
+
+# --- 3  syllables: consonants arrive; it stammers and repeats
+0:48     speak text=ka                      level=0.6 scale=0.85 jitter=0.08 echo=3 delay=0.6 fb=0.6
+0:50.5   speak text=ka-ka                   level=0.6 scale=0.85 stammer=0.5
+0:53     speak text=ku_ku_to                level=0.6 gap=0.4 scale=0.9 stammer=0.4 jump=0.03
+0:56     speak text=shi:1.2                 level=0.6 scale=0.9
+0:58.5   speak text=yu-yu-yu-ku             level=0.6 syl=0.12>0.3 stammer=0.3
+1:01.5   speak text=to-shi_to-shi_to-shi    level=0.55>0.7 syl=0.3>0.18 gap=0.3>0.1 stammer=0.3 stutter=0.02
+1:05.5   speak text=ku-ru_ku-ru             level=0.6 stammer=0.4 jitter=0.06
+1:08.5   vowel v=uoi dur=2 level=0.5 glide=0.6 stutter=0.06
+
+# --- 4  words: yuku toshi, kuru toshi, steadier each time
+1:12     speak text=yu-ku_to-shi            level=0.65 syl=0.3 stammer=0.2
+1:15.5   speak text=ku-ru_to-shi            level=0.65 syl=0.3 stammer=0.15
+1:19     speak text=yu-ku-to-shi_ku-ru-to-shi level=0.7 syl=0.22 gap=0.3 stammer=0.05
+1:23.5   speak text=yu-ku-to-shi_ku-ru-to-shi level=0.7 syl=0.2 gap=0.25 echo=2 delay=3.2 fb=0.55
+
+# --- 5  it tries to sing: Daisy Bell (public domain), F1 on the melody, the vowel above it.
+# Daisy, Daisy at the song's own speed (133 bpm, 3 beats each); then "give me your answer do" falls apart.
+1:34     speak text=dei:D5:1.25-zii:B4:1.25_dei:G4:1.25-zii:D4:1.25  level=0.7 gap=0.1 jitter=0.04
+1:40.5   speak text=gi:E4:0.4_mi:Gb4:0.4_yo:G4:0.4_a:E4:0.75-n:E4:0.1-sa:G4:0.4_du:D4:2.6  level=0.7 gap=0.02 jitter=0.04>0.2 jump=0>0.15 stutter=0>0.12
+1:47     vowel v=m dur=5 level=0.4 jitter=0.08 attack=0.5 release=3 note=D4
+1:48     speak text=dei:D5:1.25-zii:B4:1.25 level=0.25 scale=1.2 echo=2 delay=2.5 fb=0.5     # far off, smaller

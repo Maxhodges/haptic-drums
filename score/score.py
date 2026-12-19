@@ -34,6 +34,19 @@ Gestures and their settings (defaults in brackets):
   swell    hz dur level[0.4] attack release partials[1] tilt[0.5] undulate[0] undrate[0.2] drift[0]
   gate     hz dur level[0.5] rate[6] duty[0.5] depth[1] ramp[1] attack[0.1] release soft[0]
   wash     hz dur level[0.4] width[2] density[0.6] attack release partials[1]
+  vowel    v[a] dur[2] level[0.5] glide[0.4] attack[0.08] release[0.15] note
+           a voice: frames of formant tones. v is one vowel (a i u e o, or m n for a hum) or several, gone
+           through in turn over dur, gliding for the last glide part of each (v=aoi). note=D5 puts F1 on a pitch.
+  speak    text level[0.5] syl[0.25] gap[0.15] glide[0.4] attack[0.03] release[0.06] note
+           syllables in romaji, split by - within a word and _ between words: text=yu-ku-to-shi_ku-ru-to-shi.
+           A syllable may add :note and :seconds (dai:D5:1.2); write sharps as flats (Gb4), as # starts a comment. syl is each vowel's length, gap the pause
+           between words; these and level, scale, jitter, frame ramp over the syllables, not over seconds.
+           stammer is the chance (0…1) a syllable's start is tried 1–3 times first: "yu- yu- yuku".
+  Both also take:  formants[2] (1–3)  scale[1] formant scale (0.7 bigger and darker, 1.3 smaller)
+           jitter[0.03] random wobble of each formant per frame  frame[0.024] seconds per frame: the
+           Magic Trackpad plays one ~11 ms burst per ~24 ms anyway, so 0.024 is its fastest; longer is grainier
+           stutter  chance per frame (0…1) of a stutter: the frame frozen and chopped on and off a few times
+           jump     chance per frame (0…1) of a glitch to another vowel for a few frames
 
 Any gesture made of clicks (click, clicks, ratchet, bounce) also takes:
   metal    chance (0…1) that a click rings like struck metal: inharmonic partials for 12–24 ms
@@ -114,6 +127,19 @@ def clampHz(x):
     return min(4000.0, max(100.0, x))
 
 METAL = [(1.0, 1.0, 0.024), (1.59, 0.7, 0.020), (2.14, 0.5, 0.016), (2.65, 0.35, 0.012)]   # ratio, weight, ring s
+
+# vowel formants F1, F2, F3 in Hz (roughly Japanese vowels, adult voice); m and n are nasal hums
+VOWELS = {"a": (800, 1250, 2600), "i": (300, 2300, 3000), "u": (350, 1350, 2400), "e": (500, 1900, 2600),
+          "o": (500, 850, 2500), "m": (250, 900, 2400), "n": (250, 1500, 2500)}
+VWEIGHT = (1.0, 0.6, 0.3)   # F1 strongest; formants above 1.6 kHz get ×3: measured, the pad plays them about 10 dB weaker
+SYLLABLE = re.compile(r"^(sh|ch|ts|[kgnhbpmr]y|[kgsztdnhbpmyrwfjv]?)([aiueo]*)$")
+STRING_KEYS = ("v", "text", "note")
+
+def note_hz(s):
+    m = re.match(r"^([A-Ga-g])([#b]?)(-?\d)$", s)
+    if not m: return None
+    n = "C D EF G A B".index(m.group(1).upper()) + {"#": 1, "b": -1, "": 0}[m.group(2)] + 12 * (int(m.group(3)) + 1)
+    return 440.0 * 2 ** ((n - 69) / 12)
 
 def expand(t0, gesture, kv, rng, fx):
     """rng draws the gesture itself; fx draws only metal and glitch, so adding those never moves a tap."""
@@ -236,6 +262,115 @@ def expand(t0, gesture, kv, rng, fx):
         args = [hz, dur, num("level", 0.4), num("width", 2), num("density", 0.6), num("attack", dur / 3),
                 num("release", dur / 3), num("partials", 1)]
         out.append(Event(t0, "wash", "/wash", args, int(args[7]), dur))
+    elif g in ("vowel", "speak"):
+        nf = max(1, min(3, int(num("formants", 2))))
+        def burst(t, hz, d, a):
+            out.append(Event(t, "voice", "/tone", [clampHz(hz), d, max(0.0, min(1.0, a))], 1, d))
+        def voice(ta, dur, shape, lev, att, rel, pitch, xat):
+            """A voiced sound: every frame plays the formants shape(0…1) gives, as tones. xat(t) is where in the
+            gesture a moment falls, for settings that ramp."""
+            t, chop, frozen, jump = 0.0, 0, None, (None, 0)
+            while t < dur - 1e-9:
+                x = xat(t)
+                fl = max(0.008, v("frame", 0.024).at(x, rng))
+                fs = list(shape(t / dur))
+                if jump[1] > 0:
+                    fs, jump = list(jump[0]), (jump[0], jump[1] - 1)
+                elif "jump" in kv and fx.random() < kv["jump"].at(x, fx):   # a glitch to another vowel
+                    jv = VOWELS["aiueo"[fx.randint(0, 4)]]; jump = (jv, fx.randint(1, 5)); fs = list(jv)
+                sh, jit = v("scale", 1).at(x, rng), v("jitter", 0.03).at(x, rng)
+                fs = [f * sh * math.exp(jit * (2 * rng.random() - 1)) for f in fs]
+                if pitch: fs[0] = pitch
+                silent = False
+                if chop > 0:                            # a stutter: the frozen frame, chopped on and off
+                    fs, silent, chop = frozen, chop % 2 == 0, chop - 1
+                elif "stutter" in kv and fx.random() < kv["stutter"].at(x, fx):
+                    chop, frozen = fx.randint(3, 9), fs
+                env = min(1.0, (t + fl) / att if att > 0 else 1.0, (dur - t) / rel if rel > 0 else 1.0)
+                if not silent and env > 0:
+                    ws = [VWEIGHT[i] * (3.0 if fs[i] > 1600 else 1.0) for i in range(nf)]; tw = sum(ws)
+                    for i in range(nf): burst(ta + t, fs[i], min(fl, dur - t), lev * env * ws[i] / tw)
+                t += fl
+        def glide_through(seq, glide, pre=None):
+            n = len(seq)
+            def shape(u):
+                p = min(n - 1e-9, u * n); k = int(p); f = p - k
+                fs = seq[k]
+                if k < n - 1 and glide > 0 and f > 1 - glide:
+                    w = (f - (1 - glide)) / glide; w = w * w * (3 - 2 * w)
+                    fs = tuple(a * (b / a) ** w for a, b in zip(seq[k], seq[k + 1]))
+                if pre and u < 0.2:                     # y- and w- glide in from i and u
+                    w = u / 0.2; w = w * w * (3 - 2 * w)
+                    fs = tuple(a * (b / a) ** w for a, b in zip(pre, fs))
+                return fs
+            return shape
+        if g == "vowel":
+            word = kv.get("v", "a")
+            if not word or any(c not in VOWELS for c in word): raise ValueError("v= takes vowels: a i u e o, m or n")
+            dur = num("dur", 2)
+            pitch = note_hz(kv["note"]) if "note" in kv else None
+            if "note" in kv and pitch is None: raise ValueError("note=%s is not a note like D5 or F#4" % kv["note"])
+            voice(t0, dur, glide_through([VOWELS[c] for c in word], num("glide", 0.4)), num("level", 0.5),
+                  num("attack", 0.08), num("release", 0.15), pitch, lambda t: min(1.0, t / dur))
+        else:
+            text = kv.get("text", "")
+            words = [w for w in text.split("_") if w]
+            if not words: raise ValueError("speak needs text=, syllables split by - and words by _, e.g. yu-ku_to-shi")
+            syls = [(wi, s) for wi, w in enumerate(words) for s in w.split("-") if s]
+            def hiss(t, lo, hi, d, a):
+                k = 0
+                while k * 0.016 < d:
+                    for _ in range(2): burst(t + k * 0.016, lo + (hi - lo) * rng.random(), 0.016, a / 2)
+                    k += 1
+            def cons(t, c, a, sh):
+                """A consonant from t; returns how long it lasts."""
+                c0 = c[0] if c else ""
+                if c0 == "k": burst(t, 2600 * sh, .012, a * .9); burst(t, 1700 * sh, .012, a * .4); return .05
+                if c0 == "g": burst(t, 1500 * sh, .012, a * .8); burst(t, 300, .03, a * .3); return .05
+                if c == "t": burst(t, 3600 * sh, .010, a); return .045
+                if c == "d": burst(t, 2700 * sh, .010, a * .9); burst(t, 300, .025, a * .3); return .04
+                if c0 == "p": burst(t, 900 * sh, .012, a); burst(t, 1300 * sh, .012, a * .5); return .05
+                if c0 == "b": burst(t, 700 * sh, .012, a); burst(t, 250, .03, a * .3); return .045
+                if c == "s": hiss(t, 2800, 4000, .11, a * .7); return .11
+                if c in ("sh", "hy"): hiss(t, 1800, 3300, .12, a * .7); return .12
+                if c in ("ch", "ts"):
+                    burst(t, 3400 * sh, .010, a); hiss(t + .016, 2000 if c == "ch" else 2800, 3800, .07, a * .6); return .09
+                if c in ("z", "j"): hiss(t, 2000, 3800, .08, a * .5); burst(t, 250, .08, a * .3); return .08
+                if c in ("h", "f"): hiss(t, 1000, 2800, .06, a * .35); return .06
+                if c0 == "m": burst(t, 250, .07, a * .5); burst(t, 900, .07, a * .15); return .07
+                if c0 == "n": burst(t, 250, .07, a * .5); burst(t, 1500, .07, a * .15); return .07
+                if c0 == "r": burst(t, 1500 * sh, .008, a * .6); return .035
+                return 0.0                              # y, w, v: glides into the vowel
+            t, last_word = t0, 0
+            for i, (wi, s) in enumerate(syls):
+                x = i / max(1, len(syls) - 1)
+                if wi != last_word: t += max(0.0, v("gap", 0.15).at(x, rng)); last_word = wi
+                tok, *opts = s.split(":")
+                m = SYLLABLE.match(tok.lower())
+                if not m: raise ValueError("can't say %s: write it in romaji, like ka, shi, tsu, kyo, n" % tok)
+                c, vv = m.group(1), m.group(2)
+                if not vv:                              # n or m alone: a hum
+                    if c not in ("n", "m"): raise ValueError("can't say %s: it needs a vowel" % tok)
+                    c, vv = "", c
+                pitch, length = None, v("syl", 0.25).at(x, rng)
+                for o in opts:
+                    if note_hz(o): pitch = note_hz(o)
+                    else:
+                        try: length = float(o)
+                        except ValueError: raise ValueError("%s: after : comes a note like D5 or a length in seconds" % s)
+                if pitch is None and "note" in kv: pitch = note_hz(kv["note"])
+                lev, sh = v("level", 0.5).at(x, rng), v("scale", 1).at(x, rng)
+                pre = VOWELS["i"] if (c == "y" or (len(c) == 2 and c[1] == "y")) else VOWELS["u"] if c == "w" else None
+                shape = glide_through([VOWELS[q] for q in vv], v("glide", 0.4).at(x, rng), pre)
+                xat = lambda _t, x=x: x
+                reps = 0
+                if "stammer" in kv and fx.random() < kv["stammer"].at(x, fx): reps = fx.randint(1, 3)
+                for _ in range(reps):                   # the start of the syllable, tried and dropped
+                    t += cons(t, c, lev, sh); short = 0.05 + 0.06 * fx.random()
+                    voice(t, short, shape, lev * 0.8, 0.01, 0.02, pitch, xat); t += short + 0.04 + 0.08 * fx.random()
+                t += cons(t, c, lev, sh)
+                voice(t, length, shape, lev, num("attack", 0.03), min(length / 2, num("release", 0.06)), pitch, xat)
+                t += length
     else:
         raise ValueError("no gesture called %s" % gesture)
     return out
@@ -296,12 +431,12 @@ def read_score(path, seed):
             for tok in toks[2:]:
                 k, eq, val = tok.partition("=")
                 if not eq: raise ValueError("%s is not key=value" % tok)
-                kv[k.lower()] = Value(val, k.lower())
+                kv[k.lower()] = val if k.lower() in STRING_KEYS else Value(val, k.lower())
             # the gesture's own stream comes from the line without metal/glitch/dash, so adding those keeps every tap
             base = line
             for tok in toks[2:]:
                 if tok.split("=")[0].lower() in ("metal", "glitch", "dash", "hat", "hatlen", "hatlo", "hathi", "accent", "boost",
-                                                    "echo", "delay", "fb", "shift", "accel", "until"):
+                                                    "stutter", "jump", "stammer", "echo", "delay", "fb", "shift", "accel", "until"):
                     base = re.sub(r"\s+" + re.escape(tok) + r"(?=\s|$)", "", base, count=1)
             h = hashlib.sha256(("%d|%s" % (seed, base)).encode()).digest()
             hf = hashlib.sha256(("%d|fx|%s" % (seed, line)).encode()).digest()
