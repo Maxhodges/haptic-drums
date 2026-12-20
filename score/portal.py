@@ -37,12 +37,13 @@ NOTES = {
     "mvmt-2-v9.txt": ("", "v8 with four passes between 0:24 and 1:00 instead of seven: Max could go with this"),
     "mvmt-2-v10.txt": ("", "v9 in a canyon: each pass leaves a backfire, woot or whine behind, echoing off the walls"),
     "mvmt-2-v11.txt": ("", "v10 with the after-sounds 0.6 s after each pass's peak, so they belong to it: good, but the after-sounds too alike"),
-    "mvmt-2-v12.txt": ("new", "v11 with a different after-sound per pass: a siren, a stutter, a bounce; to listen to"),
+    "mvmt-2-v12.txt": ("", "v11 with a different after-sound per pass: the siren and the misfiring stutter are great; the bounce got lost"),
+    "mvmt-2-v13.txt": ("new", "v12 with a downshift after the last pass instead of the bounce; to listen to (try from 0:24 to 0:58)"),
     "mvmt-3.txt": ("", "runs 2:49; the runaway doesn't build even dry: v2 is to fix it in the score"),
 }
 # The proposed set. The order is not settled yet.
 SET = [("1", "Pepper on water", "taps gather; big sounds scatter them; they come back bolder", ["mvmt-1-v3.txt"]),
-       ("2", "Street", "tiny metal, things passing, glitter, shimmer", ["mvmt-2-v12.txt"]),
+       ("2", "Street", "tiny metal, things passing, glitter, shimmer", ["mvmt-2-v13.txt"]),
        ("3", "Memory", "a motif whose echoes run away", ["mvmt-3.txt"]),
        ("4", "The scan", "the MRI clips, to be joined into one piece", None),
        ("5", "Voice", "the Iroha, then a spoken goodbye to the year", ["sketch-voice-v6.txt", "sketch-voice-ending-v2.txt"])]
@@ -135,13 +136,15 @@ class Player:
         if th: th.join(timeout=2)
         SOCK.sendto(S.osc("/stop", []), DEST)
         self.state.update(playing=False, file=None, queue=[])
-    def start(self, ids, gap, loop=False):
+    def start(self, ids, gap, loop=False, frm=0.0, to=None):
         self.stop()
         ev = threading.Event()
-        th = threading.Thread(target=self._run, args=(ids, gap, ev, loop), daemon=True)
+        th = threading.Thread(target=self._run, args=(ids, gap, ev, loop, frm, to), daemon=True)
         with self.lock: self.stop_ev, self.thread = ev, th
         th.start()
-    def _run(self, ids, gap, stop, loop=False):
+    def _run(self, ids, gap, stop, loop=False, frm=0.0, to=None):
+        # frm/to play only a section: events from frm to to (seconds into the score); one already sounding at frm
+        # (a long swell or wash) is not heard, and at to everything is cut, so a looped section starts clean
         SOCK.sendto(S.osc("/level", [OPTS["level"]]), DEST)
         self.state.update(playing=True, queue=list(ids), loop=loop)
         seq = (sid for _ in iter(int, 1) for sid in ids) if loop else iter(ids)   # loop: round and round
@@ -149,8 +152,11 @@ class Player:
             if stop.is_set(): break
             events = S.read_score(os.path.join(SCORE, sid), OPTS["seed"])
             end = max(e.t + e.length for e in events)
-            origin = time.time() + 0.3
-            self.state.update(file=sid, started=origin, seconds=end)
+            a = max(0.0, min(frm or 0.0, end)); b = end if not to or to <= a else min(to, end)
+            events = [e for e in events if a <= e.t < b]
+            origin = time.time() + 0.3 - a            # score time: the timer shows where in the score you are
+            self.state.update(file=sid, started=origin, seconds=b)
+            end = b
             i = 0
             while not stop.is_set() and (i < len(events) or time.time() < origin + end):
                 now = time.time()
@@ -158,6 +164,8 @@ class Player:
                     e = events[i]; i += 1
                     SOCK.sendto(S.bundle(origin + e.t, [S.osc(e.address, e.args)]), DEST)
                 time.sleep(0.005)
+            if b < max(e.t + e.length for e in events or [S.Event(0, "", "", [], 0, 0)]) or a > 0:
+                SOCK.sendto(S.osc("/stop", []), DEST); SOCK.sendto(S.osc("/level", [OPTS["level"]]), DEST)
             t_gap = time.time() + gap
             while not stop.is_set() and (loop or n < len(ids) - 1) and time.time() < t_gap: time.sleep(0.02)
         if not stop.is_set(): self.state.update(playing=False, file=None, queue=[])
@@ -224,7 +232,8 @@ class H(BaseHTTPRequestHandler):
             known = {s["id"] for s in scores() if not s["error"]}
             ids = [i for i in body.get("ids") or [] if i in known]
             if not ids: return self.send(400, '{"error":"no such score"}')
-            P.start(ids, float(body.get("gap", 3)), bool(body.get("loop")))
+            P.start(ids, float(body.get("gap", 3)), bool(body.get("loop")),
+                    float(body.get("from") or 0), float(body.get("to") or 0) or None)
             return self.send(200, "{}")
         if self.path == "/stop":
             P.stop(); return self.send(200, "{}")
@@ -256,6 +265,7 @@ h1{font-size:30px;margin:28px 0 4px;letter-spacing:-.01em}h2{font-size:19px;marg
 .gig{display:grid;grid-template-columns:auto 1fr;gap:6px 22px;align-items:baseline}
 .big{font-size:40px;font-weight:700;color:var(--on);line-height:1}
 .muted{color:var(--dim)}.small{font-size:13px}
+input.sec{width:52px;font:inherit;font-size:13px;padding:2px 5px;border-radius:5px;border:1px solid var(--line,#444);background:transparent;color:inherit}
 button{background:#24211e;color:var(--fg);border:1px solid #3a3632;border-radius:7px;padding:5px 11px;font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}
 button:hover{border-color:#6a645c}button.primary{background:var(--on);border-color:var(--on);color:#fff}
 button.stop{border-color:var(--on);color:var(--on)}
@@ -287,7 +297,7 @@ details summary{cursor:pointer;color:var(--dim)}
  <span class="brand">haptic-drums</span>
  <nav><a href="#gig">Gig</a><a href="#start">Start</a><a href="#scores">Scores</a><a href="#gestures">Gestures</a><a href="#tools">Tools</a><a href="#learned">Learned</a><a href="#recordings">Recordings</a><a href="#docs">Docs</a></nav>
  <div class="timer" id="timer" title="elapsed, and time left in this score"><span class="up" id="t-up">0:00</span><span class="down" id="t-down">−0:00</span><span class="of" id="t-of"></span></div>
- <div class="status"><span id="srv"><span class="dot"></span>server</span><span class="now" id="now"></span><label class="small" title="play the score round and round, 2 s apart"><input type="checkbox" id="loop"> Loop</label><button class="stop" onclick="stop()">■ Stop</button></div>
+ <div class="status"><span id="srv"><span class="dot"></span>server</span><span class="now" id="now"></span><label class="small" title="play only this part of a score, e.g. from 0:24 to 0:58 (empty: the whole score). Not used by Play the set">from <input id="from" class="sec" placeholder="0:00"> to <input id="to" class="sec" placeholder="end"></label><label class="small" title="play the score round and round, 2 s apart"><input type="checkbox" id="loop"> Loop</label><button class="stop" onclick="stop()">■ Stop</button></div>
 </div></header>
 <main>
 <h1>The trackpad, played</h1>
@@ -388,8 +398,11 @@ function render(){
 }
 function copy(b){navigator.clipboard.writeText(b.previousElementSibling.textContent);b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1200)}
 async function post(u,b){await fetch(u,{method:'POST',body:JSON.stringify(b||{})})}
-function play(ids){const loop=document.getElementById('loop').checked;post('/play',{ids,gap:loop?2:4,loop})}
-function playSet(){play(D.set.filter(s=>s[3]).flatMap(s=>s[3]))}
+function secs(v){v=(v||'').trim();if(!v)return 0;const p=v.split(':').map(Number);return p.length>1?p[0]*60+p[1]:p[0]}
+function play(ids,whole){const loop=document.getElementById('loop').checked;
+ const f=whole?0:secs(document.getElementById('from').value),t=whole?0:secs(document.getElementById('to').value);
+ post('/play',{ids,gap:loop?2:4,loop,from:f||0,to:t||0})}
+function playSet(){play(D.set.filter(s=>s[3]).flatMap(s=>s[3]),true)}
 function stop(){post('/stop');document.querySelectorAll('audio').forEach(a=>a.pause())}
 document.addEventListener('keydown',e=>{if(['INPUT','TEXTAREA'].includes(e.target.tagName))return;if(e.key===' '||e.key==='Escape'){e.preventDefault();stop()}});
 async function poll(){try{const s=await (await fetch('/status')).json();

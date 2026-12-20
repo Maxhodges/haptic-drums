@@ -1,0 +1,72 @@
+# mvmt 2, v13: v12 with a new after-sound for the last pass (v12's bounce was lost among the street's taps): a
+# downshift, two low rattles of bursts sliding down in pitch and slowing, like a bike dropping gears as it leaves,
+# thrown back lower off the canyon walls. Nothing else changed.
+#
+# v12: v11 with a different after-sound for each pass (v11's three woots and whine were too alike): the
+# coasting car wails off like a siren, the jet's supercharger stutters into a buzz, the quick one kicks something up
+# that bounces off the road. The huge one still backfires. Same timing as v11; nothing else changed.
+#
+# v11: v10 with the after-sounds sooner: about 0.6 s after each pass's loudest moment instead of 1.4-1.7 s.
+# Nothing else changed.
+#
+# v10: v9 in a canyon. Each of the four passes between 0:24 and 1:00 leaves something behind, a beat after
+# it has gone by, quieter and higher, and the canyon throws it back (echo= repeats, each fainter, the pitch shifted
+# a little): the huge one grumbles, then backfires twice and the pops come back off the walls; the coasting car leaves
+# two distant rising woots; the jet's supercharger whines up and ricochets; the last one leaves a single far woot.
+# From Max's mouth sounds (Kitanakadori 6-Chome 63): Max's after-sounds came 1-1.5 s after the loudest moment (too late, Max found: sooner feels connected to the pass), ~10 dB
+# quieter, at 300-400 Hz, rising. Nothing from 1:00 on changes.
+#
+# v9: v8 with fewer passes between 0:24 and 1:00: four instead of seven (v8's felt relentless). Kept: the
+# huge slow one, the car coasting by, the jet, and the last one; about 5 s of taps between each. The rest is v8.
+#
+# v8: the street gets more varied traffic, from Max's mouth sounds (Kitanakadori 6-Chome 61): three passes
+# of about 2 s each, loudest about a third of the way in, one coasting (a 3-semitone drop over most of a second, ~33
+# m/s), one whizzing close by (a sudden drop, ~22 m/s), one jetting past (7 semitones, ~90 m/s). The first, huge,
+# slow pass stays; the others are now short and varied in speed and pitch, each fading out (fade=), not cut.
+#
+# v7: v6 with the heavy pass at 0:24 fading all the way out.
+#
+# v6: v5 cut from 2:38 to about 2:00. Nothing new and nothing removed: every layer and every passing
+# object is still there, in the same order and at the same levels; each section is shorter and they overlap a
+# little sooner. Tiny metal 36 s to 22; the street 50 s to 38; the glitter 60 s to 44 (it still thickens from
+# 5 to 28 taps a second, just faster); the shimmer 58 s to 44; the thinning-out 18 s to 14.
+#
+# v5's notes: the drones (passes, shimmer) are mixed up about 4-5 dB with the mix line; the taps sit a little lower
+# so there is room above them; about 3% of taps are pushed hard (accent), and the glitches (dashes, stutters) come
+# out 1.6-1.8 times louder (boost). The passing objects are big, slow and low (110-220 Hz, where the pad is
+# loudest). Taps run high (1.5-3.8 kHz) and are driven hard, as the pad plays high taps 10-12 dB quieter.
+
+mix drones=1.3                                                          # everything but the taps, up
+
+# --- tiny metal: small high taps, a third of them ringing, some hissing, the odd stutter or dash
+0:00   scatter  dur=22 hz=1800~3500 amp=0.4~0.75 gap=0.15~1.0 stick=0.35 mut=0.1 metal=0.3 hat=0.15 glitch=0.04 accent=0.03 boost=1.6   # tiny cymbals
+
+# --- the street wakes up: taps get busier and more metallic, and things start going by
+0:22   scatter  dur=38 hz=1500~3800 amp=0.4~0.75 gap=0.25~0.8>0.08~0.3 stick=0.3 mut=0.1 metal=0.3>0.55 hat=0.15>0.35 glitch=0.04 accent=0.03 boost=1.6   # busier, brighter
+0:24   pass     hz=110 dur=11 level=0.6 speed=20 dist=6 partials=4 tilt=0.7 fade=3   # something huge goes by, fading all the way out
+0:27.5 gate     hz=125 dur=3.5 level=0.25 rate=14 duty=0.45 attack=1.2 release=1.5   # its engine grumbling as it comes close
+0:30.1 ratchet  from=190 to=130 count=2 dur=0.06 amp=0.7 echo=3 delay=0.7 fb=0.5 shift=0.96   # a backfire, and the canyon throws it back
+0:30.4 ratchet  from=170 to=120 count=2 dur=0.05 amp=0.6 echo=3 delay=0.75 fb=0.5 shift=0.96   # a second pop
+0:40   pass     hz=175 dur=2.5 level=0.5 speed=33 dist=12 at=0.35 partials=3 fade=1       # a car coasting by
+0:41.5 sweep    from=340 to=430 dur=0.16 level=0.32 echo=1 delay=1.05 fb=0.45   # a siren, wailing off into the distance
++0.16  sweep    from=430 to=330 dur=0.16 level=0.27 echo=1 delay=1.05 fb=0.45
++0.16  sweep    from=330 to=420 dur=0.16 level=0.22 echo=1 delay=1.05 fb=0.45
++0.16  sweep    from=420 to=320 dur=0.16 level=0.17 echo=1 delay=1.05 fb=0.45
++0.16  sweep    from=320 to=410 dur=0.16 level=0.12 echo=1 delay=1.05 fb=0.45
++0.16  sweep    from=410 to=310 dur=0.16 level=0.08 echo=1 delay=1.05 fb=0.45
+0:47   pass     hz=165 dur=2.2 level=0.6 speed=95 dist=25 at=0.37 partials=4 tilt=0.7 fade=0.9   # one jets past
+0:48.4 gate     hz=340 dur=0.8 level=0.32 rate=10 ramp=3 duty=0.4 attack=0.03 release=0.35 echo=2 delay=0.35 fb=0.5 shift=1.04   # its supercharger stutters, revving into a buzz
+0:55   pass     hz=150 dur=2 level=0.55 speed=60 dist=4 at=0.4 partials=3 fade=0.8         # a quick one
+0:56.4 ratchet  from=260 to=130 count=10 dur=0.55 curve=1.5 decay=0.94 amp=0.75 echo=2 delay=1.4 fb=0.45 shift=0.93   # it drops a gear: brrrap
+0:57.05 ratchet from=230 to=110 count=12 dur=0.7 curve=1.6 decay=0.93 amp=0.65 echo=2 delay=1.4 fb=0.45 shift=0.93   # and another, the canyon throwing both back
+
+# --- the glitter: taps become a constant sparkle
+0:57   roll     dur=44 hz=2200~3800 amp=0.3~0.55 rate=5>28 metal=0.5 hat=0.4 glitch=0.02 accent=0.03 boost=1.8   # thickening into glitter
+
+# --- the shimmer: a high metallic layer rises over everything
+1:04   wash     hz=2900 dur=44 level=0.35 width=1.4 density=0.85 attack=15 release=10   # the shimmer arrives slowly
+1:09   pass     hz=180 dur=2.5 level=0.4 speed=90 dist=30 at=0.4 partials=3 fade=1        # a jet, far off, through the glitter
+1:20   pass     hz=120 dur=13 level=0.35 speed=15 dist=12 partials=3 fade=3       # far off, under the shimmer, slow
+1:34   pass     hz=140 dur=4 level=0.35 speed=20 dist=10 at=0.4 partials=3 fade=1.5        # one more, coasting, far off
+1:41   scatter  dur=14 hz=2000~3800 amp=0.3~0.55 gap=0.06>0.6 metal=0.6 hat=0.4 glitch=0.03 accent=0.03 boost=1.8   # the glitter thins out
+1:56   click    hz=3200 amp=1 metal=1                                              # one last ring
