@@ -1,8 +1,9 @@
 """Printable cue sheets: every line of a score on a timeline, to follow while it plays and mark up by hand.
 
     python3 -I score/cuesheet.py score/mvmt-1.txt score/mvmt-2-v5.txt score/mvmt-3.txt
-        writes score/cuesheets/<name>.html for each, and score/cuesheets/cue-sheets.pdf with all of them
-        (the PDF needs Google Chrome; without it, open the HTML and print from the browser)
+        writes score/cuesheets/<name>.html and <name>.pdf for each score, one PDF per movement, so you print
+        only the one you need (the PDF needs Google Chrome; without it, open the HTML and print from the browser).
+        Light on toner: outlines and thin grey rules, no filled areas.
 
 One row per score line: when it starts and ends, a bar showing where it sounds in the piece, what it is (the
 line's own comment), its gesture and settings, a circle to mark, and room for notes. Section comments
@@ -98,7 +99,7 @@ CSS = """
 *{box-sizing:border-box}
 body{font:10pt/1.35 -apple-system,'Helvetica Neue',Helvetica,sans-serif;color:#111;margin:0}
 .sheet{page-break-after:always}.sheet:last-child{page-break-after:auto}
-header{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #111;padding-bottom:4px;margin-bottom:6px}
+header{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:1px solid #444;padding-bottom:4px;margin-bottom:6px}
 h1{font-size:20pt;margin:0;letter-spacing:-.01em}.sub{color:#555;font-size:9pt}
 .legend{font-size:9pt;color:#333;text-align:right}
 .intro{font-size:9pt;color:#333;margin:4px 0 8px;max-width:95%}
@@ -111,37 +112,37 @@ tr{page-break-inside:avoid}
 .tm{width:58px;font-variant-numeric:tabular-nums;font-weight:600}.tm .end{font-weight:400;color:#777;font-size:8pt}
 .bar{width:170px}
 .ticks{position:relative;height:12px}.ticks span{position:absolute;transform:translateX(-50%);font-size:7pt;color:#777;font-weight:400}
-.lane{position:relative;height:9px;margin-top:4px;background:#f1f1f1;border-radius:2px}
-.span{position:absolute;top:0;bottom:0;background:#d2552e;border-radius:2px;min-width:2px}
+.lane{position:relative;height:9px;margin-top:4px;border-bottom:1px solid #ccc}
+.span{position:absolute;top:0;bottom:0;border:1px solid #555;border-radius:2px;min-width:2px}
 .what .w{font-weight:600}
 .what .g{font:8pt/1.35 ui-monospace,Menlo,monospace;color:#555;word-break:break-word}
-.what .g b{color:#d2552e}
-.notes{width:32%;background:repeating-linear-gradient(#fff 0 17px,#ccc 17px 18px)}
-tr.head td{font-weight:700;font-size:10.5pt;padding-top:9px;border-bottom:1px solid #111}
+.what .g b{color:#111}
+.notes{width:32%;background:repeating-linear-gradient(#fff 0 17px,#ddd 17px 18px)}
+tr.head td{font-weight:700;font-size:10.5pt;padding-top:9px;border-bottom:1px solid #888}
 tr.cmt td{color:#555;font-style:italic;font-size:9pt}
 """
+
+def to_pdf(html_path):
+    pdf = html_path[:-5] + ".pdf"
+    if not os.path.exists(CHROME):
+        return None
+    tmp = os.path.join(OUT, ".chrome-profile")
+    subprocess.run([CHROME, "--headless", "--disable-gpu", "--no-pdf-header-footer", "--user-data-dir=" + tmp,
+                    "--print-to-pdf=" + pdf, "file://" + html_path], capture_output=True, timeout=120)
+    subprocess.run(["rm", "-rf", tmp])
+    return pdf if os.path.exists(pdf) else None
 
 def main(paths):
     if not paths: sys.exit(__doc__)
     os.makedirs(OUT, exist_ok=True)
-    parts = []
     for p in paths:
         name, total, intro, rows = sheet(p)
-        body = render(name, total, intro, rows); parts.append(body)
         f = os.path.join(OUT, name + ".html")
-        open(f, "w").write("<!doctype html><meta charset='utf-8'><title>%s</title><style>%s</style>%s" % (name, CSS, body))
-        print("  %s  %s, %d lines" % (os.path.relpath(f), mmss(total), sum(k == "line" for k, _ in rows)))
-    allf = os.path.join(OUT, "cue-sheets.html")
-    open(allf, "w").write("<!doctype html><meta charset='utf-8'><title>cue sheets</title><style>%s</style>%s" % (CSS, "\n".join(parts)))
-    if os.path.exists(CHROME):
-        pdf = os.path.join(OUT, "cue-sheets.pdf")
-        tmp = os.path.join(OUT, ".chrome-profile")
-        subprocess.run([CHROME, "--headless", "--disable-gpu", "--no-pdf-header-footer", "--user-data-dir=" + tmp,
-                        "--print-to-pdf=" + pdf, "file://" + allf], capture_output=True, timeout=120)
-        subprocess.run(["rm", "-rf", tmp])
-        print("  %s" % os.path.relpath(pdf) if os.path.exists(pdf) else "  no PDF: open %s and print it" % os.path.relpath(allf))
-    else:
-        print("  no Chrome: open %s and print it" % os.path.relpath(allf))
+        open(f, "w").write("<!doctype html><meta charset='utf-8'><title>%s</title><style>%s</style>%s"
+                           % (name, CSS, render(name, total, intro, rows)))
+        pdf = to_pdf(f)
+        print("  %s  %s, %d rows" % (os.path.relpath(pdf or f), mmss(total), sum(k == "line" for k, _ in rows))
+              + ("" if pdf else "  (no PDF: open the HTML and print it)"))
 
 if __name__ == "__main__":
     main(sys.argv[1:])

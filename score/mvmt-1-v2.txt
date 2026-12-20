@@ -1,0 +1,52 @@
+# mvmt 1, v2: pepper on water. The little taps are pepper floating on a bowl of water; the big sounds are a
+# soapy finger touching the middle. The taps gather and thicken, a big sound lands, and they scatter to the rim
+# (higher, quicker, fading out) and leave it alone. Then they creep back from the rim and gather again, a little
+# bolder each time. By the end they hold their ground, and close on one bright tap.
+# Kept from v1: the hum that breaks in, the low grunt, the hum left to fade, the chirp, the low calls, the big
+# voice (now 4.5 s, not 6). Pitch is place: middle pitches are the centre of the bowl, high faint taps the rim.
+
+# --- 1. tentative: a few taps settle on the water, far apart, then gather
+0:01     scatter  dur=17 hz=450~1100 amp=0.06~0.14>0.15~0.32 gap=4~2.5>0.4~0.18 stick=0.4 mut=0.25 metal=0.05 glitch=0.02 until=22   # one tap, then another, slowly closer together
+0:18     roll     dur=4 hz=600~1300 amp=0.18>0.4 gap=0.22>0.1 stick=0.4 metal=0.06 glitch=0.03 until=22   # crowding the middle
+
+# --- 2. the first touch: a hum breaks in, and the taps scatter to the rim
+0:22     swell    hz=110 dur=3.5 level=0.45 attack=0.12 release=1 partials=4 tilt=0.7 undulate=0.6 undrate=7   # a hum breaks in, fluttering
+0:22.08  scatter  dur=1.5 hz=1300~2000>2600~3800 amp=0.3>0.06 gap=0.04>0.45   # the taps rush away, higher and fainter
+
+# --- 3. they creep back from the rim; a low grunt makes them flinch
+0:27     scatter  dur=7 hz=2600~3600>900~1600 amp=0.06~0.09>0.12~0.28 gap=2.5~1.5>0.5~0.25 stick=0.35 metal=0.06 glitch=0.02   # creeping back in, high and faint at first
+0:34     sweep    from=400 to=200 dur=0.5 level=0.4   # a low grunt
+0:34.05  scatter  dur=0.6 hz=1500~2500>2800~3600 amp=0.2>0.06 gap=0.05>0.3   # a flinch
+0:35.5   scatter  dur=8 hz=800~1600>600~1400 amp=0.1~0.2>0.2~0.42 gap=0.9~0.5>0.2~0.1 stick=0.45 metal=0.06 glitch=0.03 until=43.5   # bolder, gathering again
+0:40     roll     dur=3.5 hz=600~2500 amp=0.2>0.45 gap=0.15>0.09 metal=0.06 glitch=0.03   # the busiest yet, getting brighter
+
+# --- 4. the second touch: a hum, left to fade; they come back under its tail
+0:43.5   swell    hz=150 dur=6 level=0.5 attack=0.05 release=4 partials=3 tilt=0.6 undulate=0.2 undrate=4   # a hum, left to fade
+0:43.58  scatter  dur=2 hz=1200~2200>2800~3800 amp=0.35>0.05 gap=0.035>0.5   # scattering again
+0:50     scatter  dur=6 hz=2800~3600>900~1500 amp=0.06~0.1>0.14~0.3 gap=1.5~1>0.4~0.2 stick=0.4 metal=0.06 glitch=0.02   # back under the fading hum, quicker this time
+0:53     sweep    from=300 to=1100 dur=0.6 level=0.35   # a quick rising chirp: this time they don't flinch
+0:56     scatter  dur=7 hz=700~1800 amp=0.15~0.3>0.25~0.5 gap=0.5~0.25>0.13~0.08 stick=0.5 metal=0.08 glitch=0.03 accent=0.03 boost=1.6   # fuller than ever
+1:01     roll     dur=2 hz=900~3000 amp=0.3>0.5 gap=0.1>0.07 metal=0.08 glitch=0.03   # packed in the middle
+
+# --- 5. the big touch: the wobbling voice, the loudest thing, and the taps flee furthest
+1:03     swell    hz=110 dur=4.5 level=0.6 attack=0.3 release=1.2 partials=4 tilt=0.75 undulate=0.7 undrate=5   # the big voice (4.5 s; v1's was 6)
+1:03.1   scatter  dur=2.5 hz=1000~2000>2800~3800 amp=0.4>0.05 gap=0.03>0.6   # the furthest flight
+
+# --- 6. they come back fast and stay: the low calls can't move them
+1:08.5   scatter  dur=4 hz=2600~3600>1000~1800 amp=0.08~0.12>0.18~0.35 gap=1.2~0.8>0.3~0.15 stick=0.4 metal=0.06   # straight back, no creeping now
+1:12.5   scatter  dur=13 hz=500~2000 amp=0.12~0.3 gap=0.15~0.45 stick=0.45 metal=0.08 glitch=0.03 accent=0.04 boost=1.6   # holding their place
+
+1:13     sweep    from=320 to=180 dur=0.2 level=0.45   # low calls, one after another
++0.6     sweep    from=300 to=200 dur=0.15 level=0.35
++0.5     sweep    from=280 to=170 dur=0.25 level=0.4
++1.2     sweep    from=340 to=190 dur=0.2 level=0.35
++0.7     sweep    from=260 to=180 dur=0.15 level=0.3
++1.4     sweep    from=300 to=170 dur=0.3 level=0.4
++2.5     sweep    from=360 to=200 dur=0.35 level=0.55
+
+# --- 7. one last hum tries, and the taps get louder instead of leaving
+1:22     swell    hz=110 dur=2.5 level=0.35 attack=0.2 release=0.8 partials=3 tilt=0.7 undulate=0.5 undrate=6   # a smaller hum
+1:22     roll     dur=3 hz=1200~3200 amp=0.2>0.45 gap=0.16>0.09 metal=0.1 accent=0.05 boost=1.6   # brighter and louder, right through it
+
+# --- and it ends on one bright tap
+1:26.3   click    hz=2000 amp=0.7
