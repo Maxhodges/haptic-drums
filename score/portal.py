@@ -38,12 +38,14 @@ NOTES = {
     "mvmt-2-v10.txt": ("", "v9 in a canyon: each pass leaves a backfire, woot or whine behind, echoing off the walls"),
     "mvmt-2-v11.txt": ("", "v10 with the after-sounds 0.6 s after each pass's peak, so they belong to it: good, but the after-sounds too alike"),
     "mvmt-2-v12.txt": ("", "v11 with a different after-sound per pass: the siren and the misfiring stutter are great; the bounce got lost"),
-    "mvmt-2-v13.txt": ("new", "v12 with a downshift after the last pass instead of the bounce; to listen to (try from 0:24 to 0:58)"),
+    "mvmt-2-v13.txt": ("", "v12 with a downshift after the last pass: sounded like an accident, not a gesture"),
+    "mvmt-2-v14.txt": ("", "v13 with a high fading trill after the last pass (an alternative to v15)"),
+    "mvmt-2-v15.txt": ("new", "v13 with a Japanese ambulance after the last pass: four square-wave pii-poos, fading, gaps widening; to listen to (from 0:24 to 1:02)"),
     "mvmt-3.txt": ("", "runs 2:49; the runaway doesn't build even dry: v2 is to fix it in the score"),
 }
 # The proposed set. The order is not settled yet.
 SET = [("1", "Pepper on water", "taps gather; big sounds scatter them; they come back bolder", ["mvmt-1-v3.txt"]),
-       ("2", "Street", "tiny metal, things passing, glitter, shimmer", ["mvmt-2-v13.txt"]),
+       ("2", "Street", "tiny metal, things passing, glitter, shimmer", ["mvmt-2-v15.txt"]),
        ("3", "Memory", "a motif whose echoes run away", ["mvmt-3.txt"]),
        ("4", "The scan", "the MRI clips, to be joined into one piece", None),
        ("5", "Voice", "the Iroha, then a spoken goodbye to the year", ["sketch-voice-v6.txt", "sketch-voice-ending-v2.txt"])]
