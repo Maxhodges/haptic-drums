@@ -31,12 +31,13 @@ NOTES = {
     "mvmt-1-v2.txt": ("", "pepper on water, first go: too sparse at the start, peaks too hard in wave 1, taps under the big sounds"),
     "mvmt-1-v3.txt": ("picked", "Max's pick for movement 1: pepper on water in waves"),
     "mvmt-2-v5.txt": ("", "runs 2:38: cut to 1:56 in v6"),
-    "mvmt-2-v6.txt": ("new", "v5 cut to 1:56: every layer kept, each section shorter; to listen to"),
+    "mvmt-2-v6.txt": ("", "v5 cut to 1:56: every layer kept, each section shorter"),
+    "mvmt-2-v7.txt": ("new", "v6 with the heavy pass at 0:24 fading all the way out; to listen to"),
     "mvmt-3.txt": ("", "runs 2:49; the runaway doesn't build even dry: v2 is to fix it in the score"),
 }
 # The proposed set. The order is not settled yet.
 SET = [("1", "Pepper on water", "taps gather; big sounds scatter them; they come back bolder", ["mvmt-1-v3.txt"]),
-       ("2", "Street", "tiny metal, things passing, glitter, shimmer", ["mvmt-2-v6.txt"]),
+       ("2", "Street", "tiny metal, things passing, glitter, shimmer", ["mvmt-2-v7.txt"]),
        ("3", "Memory", "a motif whose echoes run away", ["mvmt-3.txt"]),
        ("4", "The scan", "the MRI clips, to be joined into one piece", None),
        ("5", "Voice", "the Iroha, then a spoken goodbye to the year", ["sketch-voice-v6.txt", "sketch-voice-ending-v2.txt"])]

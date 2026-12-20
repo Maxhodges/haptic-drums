@@ -28,7 +28,9 @@ Gestures and their settings (defaults in brackets):
   pass     hz dur level[0.4] speed[25] dist[4] at[0.5] partials[2] tilt[0.5]
            something going by: speed in m/s, closest distance in metres, at = when it is closest (0…1 of dur;
            0 = already receding, 1 = still arriving). Pitch falls through the pass by the Doppler shift, loudness
-           follows distance. speed 10 is a cyclist, 30 a car, 80 a train at speed.
+           follows distance. speed 10 is a cyclist, 30 a car, 80 a train at speed. Distance alone never gets it
+           quiet, so the end is a 0.3 s cut; fade=3 fades it out over its last 3 s instead, steadily in dB
+           (36 dB in all), as something driving off sounds.
   tone     hz dur level[0.5]                                  a steady sine
   sweep    from to dur level[0.5]                             a log sweep
   swell    hz dur level[0.4] attack release partials[1] tilt[0.5] undulate[0] undrate[0.2] drift[0]
@@ -226,13 +228,17 @@ def expand(t0, gesture, kv, rng, fx):
         # something going by: Doppler pitch and distance loudness, as a chain of 40 ms sweeps
         hz, dur, lev = num("hz", 200), max(0.2, num("dur", 6)), num("level", 0.4)
         speed = num("speed", 25); dist = max(0.5, num("dist", 4)); at = num("at", 0.5)
-        parts = max(1, int(num("partials", 2))); tilt = num("tilt", 0.5)
+        parts = max(1, int(num("partials", 2))); tilt = num("tilt", 0.5); fade = num("fade", 0)
         c, seg, tc = 343.0, 0.04, at * dur
+        def tail(t):   # the end: a 0.3 s cut, or with fade= a fade over the last fade seconds that falls the same
+            if fade > 0:   # number of dB every second (36 dB of pad output in all): how something driving away sounds
+                u = max(0.0, min(1.0, (dur - t) / fade)); return 10 ** (-(1 - u) * 36 / 40)   # output ~ drive squared
+            return (dur - t) / 0.3
         def f_and_gain(t):
             x = speed * (t - tc)
             r = math.hypot(x, dist)
             toward = -speed * x / r
-            edge = min(1.0, t / 0.3, (dur - t) / 0.3) if dur > 0.6 else 1.0
+            edge = min(1.0, t / 0.3, tail(t)) if dur > 0.6 else 1.0
             return hz * c / (c - toward), lev * (dist / r) ** 0.6 * max(0.0, edge)   # softer than 1/r, so the approach is heard
         t = 0.0
         while t < dur - 1e-9:
