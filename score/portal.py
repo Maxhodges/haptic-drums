@@ -334,6 +334,7 @@ const CMDS=[
  ["This portal","python3 -I score/portal.py      # then open http://localhost:8780"],
  ["Play a score from the terminal","python3 -I score/score.py score/sketch-voice-v6.txt --countdown 5"],
  ["Set a reverb: loop the 14 s test","tick Loop at the top of this page, then ▶ Pad on reverb-check (Scores → Demos and tests)"],
+ ["Print a blank listening sheet (one page, 8 listens)","python3 -I score/listensheet.py   (makes score/cuesheets/listening-sheet.pdf)"],
  ["Print a movement's cue sheet","python3 -I score/cuesheet.py score/mvmt-1-v3.txt   (makes score/cuesheets/mvmt-1-v3.pdf)"],
  ["Check a score without playing","python3 -I score/score.py score/mvmt-3.txt --dry | head -3"],
  ["Start partway through","python3 -I score/score.py score/mvmt-3.txt --from 85"],
