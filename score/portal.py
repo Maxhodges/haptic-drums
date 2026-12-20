@@ -42,14 +42,14 @@ NOTES = {
     "mvmt-2-v14.txt": ("", "v13 with a high fading trill after the last pass (an alternative to v15)"),
     "mvmt-2-v15.txt": ("picked", "Max's pick for movement 2: the street, its passes in a canyon (backfire, siren, misfire, ambulance)"),
     "mvmt-3.txt": ("", "runs 2:49; Max likes it as it is, apart from the ending"),
-    "mvmt-3-v2.txt": ("new", "v1 with a shorter ending: the motif at 2:13, then the far-off memory fading out; ends 2:25. To listen to (from 2:00)"),
+    "mvmt-3-v2.txt": ("picked", "Max's pick for Memory, now the closing piece: the motif at 2:13, then the far-off memory fading out; ends 2:25"),
 }
 # The proposed set. The order is not settled yet.
 SET = [("1", "Pepper on water", "taps gather; big sounds scatter them; they come back bolder", ["mvmt-1-v3.txt"]),
        ("2", "Street", "tiny metal, things passing, glitter, shimmer", ["mvmt-2-v15.txt"]),
-       ("3", "Memory", "a motif whose echoes run away", ["mvmt-3-v2.txt"]),
-       ("4", "The scan", "the MRI clips, to be joined into one piece", None),
-       ("5", "Voice", "the Iroha, then a spoken goodbye to the year", ["sketch-voice-v6.txt", "sketch-voice-ending-v2.txt"])]
+       ("3", "The scan", "the MRI clips, to be joined into one piece", None),
+       ("4", "Voice", "the Iroha, then a spoken goodbye to the year", ["sketch-voice-v6.txt", "sketch-voice-ending-v2.txt"]),
+       ("5", "Memory", "a motif whose echoes run away; it closes the set", ["mvmt-3-v2.txt"])]
 
 GROUPS = [("piece", "Movements", lambda f: f.startswith("mvmt-")),
           ("voice", "Voice", lambda f: f.startswith("sketch-voice")),
@@ -312,7 +312,7 @@ details summary{cursor:pointer;color:var(--dim)}
  <span class="muted small">Open 18:00–23:00 · session 19:00–21:00 · five movements of 60–120 s each</span></div>
 </div>
 <div class="card"><h2>The set <span class="tag">order not settled yet</span></h2>
- <p class="lede small">The proposed order: an object, the city, memory, the body, a voice that learns to speak and says goodbye to the year.</p>
+ <p class="lede small">The proposed order: an object, the city, the body, a voice that learns to speak and says goodbye to the year, and memory to close.</p>
  <div id="set"></div>
  <div style="margin-top:10px;display:flex;gap:10px;align-items:center"><button class="primary" onclick="playSet()">▶ Play the set on the pad</button><span class="muted small">movements with a score, in order, 4 s apart · Movement 4 is skipped until its clips are joined</span></div>
 </div></section>
