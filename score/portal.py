@@ -33,12 +33,13 @@ NOTES = {
     "mvmt-2-v5.txt": ("", "runs 2:38: cut to 1:56 in v6"),
     "mvmt-2-v6.txt": ("", "v5 cut to 1:56: every layer kept, each section shorter"),
     "mvmt-2-v7.txt": ("", "v6 with the heavy pass at 0:24 fading all the way out"),
-    "mvmt-2-v8.txt": ("new", "varied traffic from Max's mouth sounds: one slow pass, then short ones coasting, whizzing and jetting by; to listen to"),
+    "mvmt-2-v8.txt": ("", "varied traffic from Max's mouth sounds; too many passes 0:24-1:00, relentless"),
+    "mvmt-2-v9.txt": ("new", "v8 with four passes between 0:24 and 1:00 instead of seven; to listen to"),
     "mvmt-3.txt": ("", "runs 2:49; the runaway doesn't build even dry: v2 is to fix it in the score"),
 }
 # The proposed set. The order is not settled yet.
 SET = [("1", "Pepper on water", "taps gather; big sounds scatter them; they come back bolder", ["mvmt-1-v3.txt"]),
-       ("2", "Street", "tiny metal, things passing, glitter, shimmer", ["mvmt-2-v8.txt"]),
+       ("2", "Street", "tiny metal, things passing, glitter, shimmer", ["mvmt-2-v9.txt"]),
        ("3", "Memory", "a motif whose echoes run away", ["mvmt-3.txt"]),
        ("4", "The scan", "the MRI clips, to be joined into one piece", None),
        ("5", "Voice", "the Iroha, then a spoken goodbye to the year", ["sketch-voice-v6.txt", "sketch-voice-ending-v2.txt"])]
