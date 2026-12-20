@@ -28,12 +28,13 @@ SOCK = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 NOTES = {
     "sketch-voice-v6.txt": ("picked", "Max's pick for the voice: the Iroha, clean"),
     "sketch-voice-ending-v2.txt": ("picked", "the ending: yoi otoshi o, rainen mo yoroshiku"),
-    "mvmt-1-v2.txt": ("new", "pepper on water: taps gather, a big sound lands, they scatter to the rim; to listen to"),
+    "mvmt-1-v2.txt": ("", "pepper on water, first go: too sparse at the start, peaks too hard in wave 1, taps under the big sounds"),
+    "mvmt-1-v3.txt": ("new", "pepper on water in waves: silent under every big sound, each wave denser than the last; to listen to"),
     "mvmt-2-v5.txt": ("", "runs 2:38: to be cut to about 2:00"),
     "mvmt-3.txt": ("", "runs 2:49; the runaway doesn't build even dry: v2 is to fix it in the score"),
 }
 # The proposed set. The order is not settled yet.
-SET = [("1", "Pepper on water", "taps gather; big sounds scatter them; they come back bolder", ["mvmt-1-v2.txt"]),
+SET = [("1", "Pepper on water", "taps gather; big sounds scatter them; they come back bolder", ["mvmt-1-v3.txt"]),
        ("2", "Street", "tiny metal, things passing, glitter, shimmer", ["mvmt-2-v5.txt"]),
        ("3", "Memory", "a motif whose echoes run away", ["mvmt-3.txt"]),
        ("4", "The scan", "the MRI clips, to be joined into one piece", None),
@@ -333,7 +334,7 @@ const CMDS=[
  ["This portal","python3 -I score/portal.py      # then open http://localhost:8780"],
  ["Play a score from the terminal","python3 -I score/score.py score/sketch-voice-v6.txt --countdown 5"],
  ["Set a reverb: loop the 14 s test","tick Loop at the top of this page, then ▶ Pad on reverb-check (Scores → Demos and tests)"],
- ["Print a movement's cue sheet","python3 -I score/cuesheet.py score/mvmt-1-v2.txt   (makes score/cuesheets/mvmt-1-v2.pdf)"],
+ ["Print a movement's cue sheet","python3 -I score/cuesheet.py score/mvmt-1-v3.txt   (makes score/cuesheets/mvmt-1-v3.pdf)"],
  ["Check a score without playing","python3 -I score/score.py score/mvmt-3.txt --dry | head -3"],
  ["Start partway through","python3 -I score/score.py score/mvmt-3.txt --from 85"],
  ["Record the contact mic (60 s)",'sox -q -t coreaudio "Volt 2" -c 2 -r 48000 -b 24 take.wav trim 0 60'],
