@@ -40,7 +40,7 @@ NOTES = {
     "mvmt-2-v12.txt": ("", "v11 with a different after-sound per pass: the siren and the misfiring stutter are great; the bounce got lost"),
     "mvmt-2-v13.txt": ("", "v12 with a downshift after the last pass: sounded like an accident, not a gesture"),
     "mvmt-2-v14.txt": ("", "v13 with a high fading trill after the last pass (an alternative to v15)"),
-    "mvmt-2-v15.txt": ("new", "v13 with a Japanese ambulance after the last pass: four square-wave pii-poos, fading, gaps widening; to listen to (from 0:24 to 1:02)"),
+    "mvmt-2-v15.txt": ("picked", "Max's pick for movement 2: the street, its passes in a canyon (backfire, siren, misfire, ambulance)"),
     "mvmt-3.txt": ("", "runs 2:49; the runaway doesn't build even dry: v2 is to fix it in the score"),
 }
 # The proposed set. The order is not settled yet.
