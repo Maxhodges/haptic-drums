@@ -41,12 +41,13 @@ NOTES = {
     "mvmt-2-v13.txt": ("", "v12 with a downshift after the last pass: sounded like an accident, not a gesture"),
     "mvmt-2-v14.txt": ("", "v13 with a high fading trill after the last pass (an alternative to v15)"),
     "mvmt-2-v15.txt": ("picked", "Max's pick for movement 2: the street, its passes in a canyon (backfire, siren, misfire, ambulance)"),
-    "mvmt-3.txt": ("", "runs 2:49; the runaway doesn't build even dry: v2 is to fix it in the score"),
+    "mvmt-3.txt": ("", "runs 2:49; Max likes it as it is, apart from the ending"),
+    "mvmt-3-v2.txt": ("new", "v1 with a shorter ending: the motif at 2:13, then the far-off memory fading out; ends 2:25. To listen to (from 2:00)"),
 }
 # The proposed set. The order is not settled yet.
 SET = [("1", "Pepper on water", "taps gather; big sounds scatter them; they come back bolder", ["mvmt-1-v3.txt"]),
        ("2", "Street", "tiny metal, things passing, glitter, shimmer", ["mvmt-2-v15.txt"]),
-       ("3", "Memory", "a motif whose echoes run away", ["mvmt-3.txt"]),
+       ("3", "Memory", "a motif whose echoes run away", ["mvmt-3-v2.txt"]),
        ("4", "The scan", "the MRI clips, to be joined into one piece", None),
        ("5", "Voice", "the Iroha, then a spoken goodbye to the year", ["sketch-voice-v6.txt", "sketch-voice-ending-v2.txt"])]
 
