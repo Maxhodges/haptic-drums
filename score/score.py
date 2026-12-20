@@ -479,6 +479,7 @@ def read_score(path, seed):
                 mine += echoes(t, kv, mine, random.Random(int.from_bytes(he[:8], "big")))
             if "until" in kv:
                 mine = cut(mine, kv["until"].start(random.Random(0)))
+            for e in mine: e.line = n                  # which score line made it (the portal's follow-along view)
             events += mine
         except ValueError as e:
             sys.exit("%s line %d: %s\n    %s" % (path, n, e, raw.rstrip()))

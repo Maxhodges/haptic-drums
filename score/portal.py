@@ -236,6 +236,9 @@ nav{display:flex;gap:14px;flex-wrap:wrap;font-size:13px}nav a{color:var(--dim);t
 .dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:6px;background:#555}
 .dot.ok{background:var(--ok)}.dot.no{background:var(--on)}
 .now{color:var(--on);font-variant-numeric:tabular-nums;min-width:0}
+.timer{display:none;align-items:baseline;gap:10px;font-variant-numeric:tabular-nums;color:var(--fg)}
+.timer.on{display:flex}.timer .up{font-size:26px;font-weight:700;color:var(--on)}.timer .down{font-size:18px;color:var(--dim)}
+.timer .of{font-size:12px;color:var(--dim)}
 main{max-width:1080px;margin:0 auto;padding:8px 24px 80px}
 section{padding-top:28px}
 h1{font-size:30px;margin:28px 0 4px;letter-spacing:-.01em}h2{font-size:19px;margin:0 0 4px}
@@ -274,6 +277,7 @@ details summary{cursor:pointer;color:var(--dim)}
 <header><div class="bar">
  <span class="brand">haptic-drums</span>
  <nav><a href="#gig">Gig</a><a href="#start">Start</a><a href="#scores">Scores</a><a href="#gestures">Gestures</a><a href="#tools">Tools</a><a href="#learned">Learned</a><a href="#recordings">Recordings</a><a href="#docs">Docs</a></nav>
+ <div class="timer" id="timer" title="elapsed, and time left in this score"><span class="up" id="t-up">0:00</span><span class="down" id="t-down">−0:00</span><span class="of" id="t-of"></span></div>
  <div class="status"><span id="srv"><span class="dot"></span>server</span><span class="now" id="now"></span><label class="small" title="play the score round and round, 2 s apart"><input type="checkbox" id="loop"> Loop</label><button class="stop" onclick="stop()">■ Stop</button></div>
 </div></header>
 <main>
@@ -328,6 +332,7 @@ const CMDS=[
  ["This portal","python3 -I score/portal.py      # then open http://localhost:8780"],
  ["Play a score from the terminal","python3 -I score/score.py score/sketch-voice-v6.txt --countdown 5"],
  ["Set a reverb: loop the 14 s test","tick Loop at the top of this page, then ▶ Pad on reverb-check (Scores → Demos and tests)"],
+ ["Print cue sheets to follow along","python3 -I score/cuesheet.py score/mvmt-1.txt score/mvmt-2-v5.txt score/mvmt-3.txt"],
  ["Check a score without playing","python3 -I score/score.py score/mvmt-3.txt --dry | head -3"],
  ["Start partway through","python3 -I score/score.py score/mvmt-3.txt --from 85"],
  ["Record the contact mic (60 s)",'sox -q -t coreaudio "Volt 2" -c 2 -r 48000 -b 24 take.wav trim 0 60'],
@@ -379,7 +384,10 @@ function stop(){post('/stop');document.querySelectorAll('audio').forEach(a=>a.pa
 document.addEventListener('keydown',e=>{if(['INPUT','TEXTAREA'].includes(e.target.tagName))return;if(e.key===' '||e.key==='Escape'){e.preventDefault();stop()}});
 async function poll(){try{const s=await (await fetch('/status')).json();
  document.getElementById('srv').innerHTML=`<span class="dot ${s.server?'ok':'no'}"></span>${s.server?'server on':'server off'}`;
- document.getElementById('now').textContent=s.playing&&s.file?`▶ ${s.file}  ${s.elapsed.toFixed(0)} / ${s.seconds.toFixed(0)} s${s.loop?'  ⟲ loop':''}`:'';
+ document.getElementById('now').textContent=s.playing&&s.file?`▶ ${s.file}${s.loop?'  ⟲ loop':''}`:'';
+ const tm=document.getElementById('timer');tm.classList.toggle('on',!!(s.playing&&s.file));
+ if(s.playing&&s.file){const up=Math.max(0,Math.min(s.elapsed,s.seconds));document.getElementById('t-up').textContent=mmss(Math.floor(up));
+  document.getElementById('t-down').textContent='−'+mmss(Math.ceil(Math.max(0,s.seconds-up)));document.getElementById('t-of').textContent='of '+mmss(s.seconds)}
  document.querySelectorAll('.row').forEach(r=>{const on=s.playing&&s.file===r.dataset.id;r.classList.toggle('playing',on);
   r.querySelector('.prog').style.width=on?Math.min(100,100*s.elapsed/Math.max(s.seconds,.01))+'%':'0'})}catch(e){}
  setTimeout(poll,250)}
